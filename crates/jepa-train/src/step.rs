@@ -1,35 +1,35 @@
-//! Training step types, configuration, and metrics.
+//! 训练步类型、配置与指标。
 //!
-//! - [`TrainStepOutput`] — decomposed loss terms from a single step.
-//! - [`TrainConfig`] — validated hyperparameters (LR, momentum, batch size).
-//! - [`TrainMetrics`] — running averages for logging windows.
+//! - [`TrainStepOutput`] —— 单步分解后的损失项。
+//! - [`TrainConfig`] —— 经过校验的超参数（学习率、动量、批大小）。
+//! - [`TrainMetrics`] —— 用于日志窗口的滑动平均值。
 
 use burn::tensor::{backend::Backend, Tensor};
 
 use jepa_core::types::Energy;
 
-/// Output of a single training step.
+/// 单次训练步的输出。
 ///
-/// Contains the decomposed loss terms for logging and monitoring.
+/// 包含用于日志记录与监控的分解损失项。
 #[derive(Debug, Clone)]
 pub struct TrainStepOutput<B: Backend> {
-    /// Prediction energy (main loss signal). Shape: `[1]`
+    /// 预测能量（主损失信号）。形状：`[1]`
     pub energy: Energy<B>,
-    /// Collapse prevention regularization loss. Shape: `[1]`
+    /// 防止坍缩的正则化损失。形状：`[1]`
     pub regularization: Tensor<B, 1>,
-    /// Total loss (energy + weighted regularization). Shape: `[1]`
+    /// 总损失（能量 + 加权正则化）。形状：`[1]`
     pub total_loss: Tensor<B, 1>,
-    /// Training step number.
+    /// 训练步编号。
     pub step: usize,
-    /// Learning rate used for this step.
+    /// 本步使用的学习率。
     pub learning_rate: f64,
-    /// EMA momentum used for this step.
+    /// 本步使用的 EMA 动量。
     pub ema_momentum: f64,
 }
 
-/// Configuration for the JEPA training loop.
+/// JEPA 训练循环的配置。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_train::TrainConfig;
@@ -48,21 +48,21 @@ pub struct TrainStepOutput<B: Backend> {
 /// ```
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct TrainConfig {
-    /// Total number of training steps.
+    /// 训练总步数。
     pub total_steps: usize,
-    /// Number of warmup steps for the learning rate schedule.
+    /// 学习率调度的预热步数。
     pub warmup_steps: usize,
-    /// Peak learning rate.
+    /// 峰值学习率。
     pub peak_lr: f64,
-    /// Weight for the collapse prevention loss.
+    /// 坍缩防止损失的权重。
     pub regularization_weight: f64,
-    /// Base EMA momentum.
+    /// 基础 EMA 动量。
     pub ema_momentum: f64,
-    /// Batch size.
+    /// 批大小。
     pub batch_size: usize,
-    /// Log training metrics every N steps.
+    /// 每隔 N 步记录一次训练指标。
     pub log_interval: usize,
-    /// Save checkpoint every N steps.
+    /// 每隔 N 步保存一次检查点。
     pub checkpoint_interval: usize,
 }
 
@@ -82,7 +82,7 @@ impl Default for TrainConfig {
 }
 
 impl TrainConfig {
-    /// Validate the training configuration.
+    /// 校验训练配置。
     pub fn validate(&self) -> Result<(), TrainConfigError> {
         if self.total_steps == 0 {
             return Err(TrainConfigError::ZeroTotalSteps);
@@ -106,7 +106,7 @@ impl TrainConfig {
     }
 }
 
-/// Errors from training configuration validation.
+/// 训练配置校验产生的错误。
 #[derive(Debug, thiserror::Error)]
 pub enum TrainConfigError {
     #[error("total_steps must be positive")]
@@ -121,9 +121,9 @@ pub enum TrainConfigError {
     ZeroBatchSize,
 }
 
-/// Training metrics aggregated over multiple steps.
+/// 在多个步上聚合的训练指标。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_train::TrainMetrics;
@@ -138,18 +138,18 @@ pub enum TrainConfigError {
 /// ```
 #[derive(Debug, Clone, Default)]
 pub struct TrainMetrics {
-    /// Running sum of energy values.
+    /// 能量值的累计和。
     pub energy_sum: f64,
-    /// Running sum of regularization values.
+    /// 正则化值的累计和。
     pub regularization_sum: f64,
-    /// Running sum of total loss values.
+    /// 总损失值的累计和。
     pub total_loss_sum: f64,
-    /// Number of steps aggregated.
+    /// 已聚合的步数。
     pub count: usize,
 }
 
 impl TrainMetrics {
-    /// Record metrics from a training step.
+    /// 记录一次训练步的指标。
     pub fn record(&mut self, energy: f64, regularization: f64, total_loss: f64) {
         self.energy_sum += energy;
         self.regularization_sum += regularization;
@@ -157,7 +157,7 @@ impl TrainMetrics {
         self.count += 1;
     }
 
-    /// Get average metrics and reset.
+    /// 获取平均指标并重置。
     pub fn take_averages(&mut self) -> (f64, f64, f64) {
         if self.count == 0 {
             return (0.0, 0.0, 0.0);
@@ -242,7 +242,7 @@ mod tests {
         assert!((r - 0.75).abs() < 1e-10);
         assert!((t - 2.25).abs() < 1e-10);
 
-        // After take_averages, metrics should be reset
+        // 调用 take_averages 之后，指标应被重置
         assert_eq!(metrics.count, 0);
     }
 

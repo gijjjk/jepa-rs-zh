@@ -1,9 +1,8 @@
-//! Browse the registry of pretrained Facebook Research JEPA models.
+//! 浏览 Facebook Research 预训练 JEPA 模型的注册表。
 //!
-//! Lists all known pretrained models with their architecture details,
-//! download URLs, and parameter counts.
+//! 列出所有已知预训练模型及其架构细节、下载 URL 和参数数量。
 //!
-//! ## Run
+//! ## 运行
 //!
 //! ```bash
 //! cargo run -p jepa-compat --example model_registry
@@ -14,11 +13,11 @@ use jepa_compat::registry;
 fn main() {
     println!("=== Pretrained JEPA Model Registry ===\n");
 
-    // Print formatted table
+    // 打印格式化表格
     print!("{}", registry::format_model_table());
     println!();
 
-    // Show detailed info for each model
+    // 显示每个模型的详细信息
     println!("--- Detailed Model Information ---\n");
     for model in registry::list_models() {
         println!("{}", model.name);
@@ -50,7 +49,7 @@ fn main() {
         println!();
     }
 
-    // Show how to use the search
+    // 演示如何使用搜索
     println!("--- Model Search ---\n");
     let queries = ["vit-h/14", "giant", "v-jepa"];
     for query in &queries {
@@ -61,7 +60,7 @@ fn main() {
     }
     println!();
 
-    // Show I-JEPA vs V-JEPA breakdown
+    // 显示 I-JEPA 与 V-JEPA 的分类统计
     println!("--- By Family ---\n");
     println!("  I-JEPA models: {}", registry::list_ijepa_models().len());
     println!("  V-JEPA models: {}", registry::list_vjepa_models().len());

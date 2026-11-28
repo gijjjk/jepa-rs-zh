@@ -1,6 +1,6 @@
-//! Criterion benchmarks for jepa-world operations.
+//! jepa-world 操作的 Criterion 基准测试。
 //!
-//! Run with: `cargo bench -p jepa-world`
+//! 运行方式：`cargo bench -p jepa-world`
 
 use std::hint::black_box;
 
@@ -21,7 +21,7 @@ fn device() -> burn_ndarray::NdArrayDevice {
     burn_ndarray::NdArrayDevice::Cpu
 }
 
-/// Simple additive dynamics for benchmarking.
+/// 用于基准测试的简单加性动力学。
 struct AdditiveDynamics;
 
 impl ActionConditionedPredictor<B> for AdditiveDynamics {
@@ -41,7 +41,7 @@ impl ActionConditionedPredictor<B> for AdditiveDynamics {
     }
 }
 
-// --- Rollout Benchmarks ---
+// --- 推演基准测试 ---
 
 fn bench_rollout(c: &mut Criterion) {
     let mut group = c.benchmark_group("world/rollout");
@@ -63,7 +63,7 @@ fn bench_rollout(c: &mut Criterion) {
     group.finish();
 }
 
-// --- CEM Planner Benchmarks ---
+// --- CEM 规划器基准测试 ---
 
 fn bench_cem_planner(c: &mut Criterion) {
     let mut group = c.benchmark_group("world/cem_planner");
@@ -96,7 +96,7 @@ fn bench_cem_planner(c: &mut Criterion) {
     group.finish();
 }
 
-// --- L2 Cost Benchmarks ---
+// --- L2 代价基准测试 ---
 
 fn bench_l2_cost(c: &mut Criterion) {
     use jepa_world::planner::CostFunction;

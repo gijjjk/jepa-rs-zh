@@ -1,9 +1,9 @@
-//! Generate a tiny recursive image-folder dataset for `jepa train --dataset-dir`.
+//! 为 `jepa train --dataset-dir` 生成一个微型递归图像文件夹数据集。
 //!
-//! The images are created under `target/example-data/jepa/demo-image-folder`
-//! so the repository does not need checked-in binary assets for a smoke-demo.
+//! 图像创建在 `target/example-data/jepa/demo-image-folder` 下，
+//! 因此仓库无需为冒烟演示提交二进制资源。
 //!
-//! Run with:
+//! 运行方式：
 //!
 //! ```bash
 //! cargo run -p jepa --example prepare_demo_image_folder

@@ -1,4 +1,4 @@
-// charts.js — Chart.js setup and update logic for training visualizations.
+// charts.js — 训练可视化的 Chart.js 配置与更新逻辑。
 
 let lossChart = null;
 let energyRegChart = null;
@@ -28,7 +28,7 @@ function initCharts() {
         }
     };
 
-    // Total loss chart
+    // 总损失图表
     const lossCtx = document.getElementById('loss-chart').getContext('2d');
     lossChart = new Chart(lossCtx, {
         type: 'line',
@@ -59,7 +59,7 @@ function initCharts() {
         }
     });
 
-    // Energy vs Regularization chart
+    // 能量与正则化对比图
     const erCtx = document.getElementById('energy-reg-chart').getContext('2d');
     energyRegChart = new Chart(erCtx, {
         type: 'line',
@@ -98,7 +98,7 @@ function initCharts() {
         }
     });
 
-    // Learning rate chart
+    // 学习率图表
     const lrCtx = document.getElementById('lr-chart').getContext('2d');
     lrChart = new Chart(lrCtx, {
         type: 'line',
@@ -131,7 +131,7 @@ function initCharts() {
 function updateCharts(metrics) {
     const step = metrics.step;
 
-    // Total loss
+    // 总损失
     lossChart.data.labels.push(step);
     lossChart.data.datasets[0].data.push(metrics.total_loss);
     if (lossChart.data.labels.length > MAX_POINTS) {
@@ -140,7 +140,7 @@ function updateCharts(metrics) {
     }
     lossChart.update('none');
 
-    // Energy + Reg
+    // 能量 + 正则化
     energyRegChart.data.labels.push(step);
     energyRegChart.data.datasets[0].data.push(metrics.energy);
     energyRegChart.data.datasets[1].data.push(metrics.regularization);
@@ -151,7 +151,7 @@ function updateCharts(metrics) {
     }
     energyRegChart.update('none');
 
-    // LR
+    // 学习率
     lrChart.data.labels.push(step);
     lrChart.data.datasets[0].data.push(metrics.learning_rate);
     if (lrChart.data.labels.length > MAX_POINTS) {

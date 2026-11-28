@@ -1,16 +1,16 @@
-//! I-JEPA demonstration: end-to-end forward pass pipeline.
+//! I-JEPA 演示：端到端前向传播流水线。
 //!
-//! This example demonstrates the full I-JEPA architecture:
-//! 1. Create a ViT encoder pair (context + target)
-//! 2. Create a transformer predictor
-//! 3. Generate block masks
-//! 4. Encode input images
-//! 5. Predict target representations from context
-//! 6. Compute energy (prediction loss)
-//! 7. Compute collapse prevention loss (VICReg)
-//! 8. Report training metrics
+//! 本示例演示完整的 I-JEPA 架构：
+//! 1. 创建一对 ViT 编码器（上下文 + 目标）
+//! 2. 创建 Transformer 预测器
+//! 3. 生成块掩码
+//! 4. 编码输入图像
+//! 5. 根据上下文预测目标表示
+//! 6. 计算能量（预测损失）
+//! 7. 计算防止表示坍缩的损失（VICReg）
+//! 8. 报告训练指标
 //!
-//! Run with: `cargo run --example ijepa_demo`
+//! 运行方式：`cargo run --example ijepa_demo`
 
 use burn::prelude::*;
 use burn::tensor::ElementConversion;
@@ -32,7 +32,7 @@ fn main() {
 
     let device = burn_ndarray::NdArrayDevice::Cpu;
 
-    // --- 1. Model Configuration ---
+    // --- 1. 模型配置 ---
     let encoder_config = VitConfig {
         in_channels: 3,
         image_height: 32,
@@ -79,12 +79,12 @@ fn main() {
     );
     println!();
 
-    // --- 2. Initialize Model ---
+    // --- 2. 初始化模型 ---
     let model = config.init::<B>(&device);
     println!("Model initialized (context encoder + target encoder + predictor)");
     println!();
 
-    // --- 3. Create Synthetic Input ---
+    // --- 3. 创建合成输入 ---
     let batch_size = 4;
     let images: Tensor<B, 4> = Tensor::random(
         [batch_size, 3, 32, 32],
@@ -97,7 +97,7 @@ fn main() {
     );
     println!();
 
-    // --- 4. Masking ---
+    // --- 4. 掩码 ---
     let masking = BlockMasking {
         num_targets: 4,
         target_scale: (0.15, 0.2),
@@ -120,7 +120,7 @@ fn main() {
     assert!(mask.validate().is_ok(), "mask validation failed");
     println!();
 
-    // --- 5. Encoding ---
+    // --- 5. 编码 ---
     let context_repr = model.context_encoder.forward(&images);
     let target_repr = model.target_encoder.forward(&images);
 
@@ -138,7 +138,7 @@ fn main() {
     );
     println!();
 
-    // --- 6. Prediction ---
+    // --- 6. 预测 ---
     let num_targets = mask.target_indices.len();
     let target_positions: Tensor<B, 2> = Tensor::zeros([batch_size, num_targets], &device);
     let predicted = model
@@ -153,7 +153,7 @@ fn main() {
     );
     println!();
 
-    // --- 7. Energy Computation ---
+    // --- 7. 能量计算 ---
     let target_slice = jepa_core::types::Representation::new(target_repr.embeddings.slice([
         0..batch_size,
         0..num_targets,
@@ -164,7 +164,7 @@ fn main() {
     let energy_val: f32 = energy.value.into_scalar().elem();
     println!("L2 Energy (prediction loss): {:.6}", energy_val);
 
-    // Self-energy should be ~0
+    // 自能量应约为 0
     let self_energy = L2Energy.compute(&predicted, &predicted);
     let self_val: f32 = self_energy.value.into_scalar().elem();
     println!(
@@ -173,7 +173,7 @@ fn main() {
     );
     println!();
 
-    // --- 8. Collapse Prevention ---
+    // --- 8. 防止表示坍缩 ---
     let vicreg = VICReg::default();
     let pred_flat = predicted
         .embeddings
@@ -197,7 +197,7 @@ fn main() {
     println!("  Total:       {:.4}", total);
     println!();
 
-    // --- 9. Combined Training Loss ---
+    // --- 9. 组合训练损失 ---
     let reg_weight = 1.0;
     let total_loss = energy_val + reg_weight as f32 * total;
     println!(
@@ -206,7 +206,7 @@ fn main() {
     );
     println!();
 
-    // --- 10. EMA Update Demo ---
+    // --- 10. EMA 更新演示 ---
     let ema = jepa_core::ema::Ema::with_cosine_schedule(0.996, 100_000);
     println!("EMA Schedule (cosine, 0.996 -> 1.0):");
     for &step in &[0, 10_000, 50_000, 99_999] {

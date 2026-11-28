@@ -1,69 +1,58 @@
-# WebGPU Browser Demo — Feasibility Analysis & Specification
+# WebGPU 浏览器演示 — 可行性分析与规格说明
 
-> **Status**: Research / Specification
-> **Date**: 2026-03-14
-> **Scope**: Full in-browser JEPA demo with training and inference via WebGPU
-
----
-
-## 1. Executive Summary
-
-Building a web-based demo of jepa-rs that runs **both training and inference
-in the browser** using WebGPU is **feasible** with constraints. Burn 0.20.1
-already supports WASM + WebGPU compilation via `burn-wgpu`, and the jepa-rs
-codebase is backend-generic by design (`B: Backend`). However, browser-based
-**training** is uncharted territory for the burn ecosystem (existing demos are
-inference-only), and WebGPU itself imposes hard memory and performance limits.
-
-**Verdict**: A compelling demo is achievable using a tiny model preset
-(`tiny_test`: ~12K params) with synthetic data, showing live training loss
-curves and inference visualization — all running client-side with zero
-server dependencies.
+> **状态**：研究 / 规格说明
+> **日期**：2026-03-14
+> **范围**：完全在浏览器内运行、通过 WebGPU 进行训练与推理的 JEPA 演示
 
 ---
 
-## 2. Technology Stack Assessment
+## 1. 执行摘要
 
-### 2.1 Burn Framework WebGPU Support
+使用 WebGPU 构建一个**在浏览器内同时运行训练与推理**的 jepa-rs 网页演示是**可行的**，但存在限制。Burn 0.20.1 已通过 `burn-wgpu` 支持 WASM + WebGPU 编译，且 jepa-rs 代码库在设计上是后端无关的（`B: Backend`）。然而，基于浏览器的**训练**对 burn 生态而言尚属未知领域（现有演示仅做推理），且 WebGPU 本身存在硬性的内存与性能限制。
 
-| Aspect | Status | Notes |
+**结论**：使用微小模型预设（`tiny_test`：约 12K 参数）配合合成数据，可实现一个有吸引力的演示，展示实时训练损失曲线与推理可视化 — 全部在客户端运行，零服务器依赖。
+
+---
+
+## 2. 技术栈评估
+
+### 2.1 Burn 框架的 WebGPU 支持
+
+| 方面 | 状态 | 说明 |
 |--------|--------|-------|
-| `burn-wgpu` WASM target | **Supported** | Compiles to `wasm32-unknown-unknown` |
-| WebGPU browser backend | **Supported** | Via wgpu → WebGPU API |
-| `burn-ndarray` WASM target | **Supported** | CPU fallback, `no_std` capable |
-| `burn-autodiff` on WGPU | **Architecturally supported** | `Autodiff<Wgpu>` composes like any backend |
-| `burn-train` Learner | **Not WASM-compatible** | Uses std threading, file I/O, signal handling |
-| Custom training loops | **Compatible** | Manual optimizer step loops work in WASM |
+| `burn-wgpu` WASM 目标 | **支持** | 可编译到 `wasm32-unknown-unknown` |
+| WebGPU 浏览器后端 | **支持** | 经由 wgpu → WebGPU API |
+| `burn-ndarray` WASM 目标 | **支持** | CPU 回退，支持 `no_std` |
+| `burn-autodiff` 在 WGPU 上 | **架构上支持** | `Autodiff<Wgpu>` 像任意后端一样组合 |
+| `burn-train` Learner | **不兼容 WASM** | 使用 std 线程、文件 I/O、信号处理 |
+| 自定义训练循环 | **兼容** | 手动优化器步进循环可在 WASM 中运行 |
 
-**Key insight**: `burn-train`'s `Learner` abstraction is NOT wasm-compatible,
-but the lower-level components (modules, optimizers, autodiff, tensors) all
-are. jepa-rs already uses a custom training loop in `commands/train.rs`, not
-the `Learner`, so this is not a blocker.
+**关键洞察**：`burn-train` 的 `Learner` 抽象**不**兼容 wasm，但底层组件（模块、优化器、自动微分、张量）均兼容。jepa-rs 已在 `commands/train.rs` 中使用自定义训练循环，而非 `Learner`，因此这不构成阻塞。
 
-### 2.2 WebGPU Browser Support (as of March 2026)
+### 2.2 WebGPU 浏览器支持（截至 2026 年 3 月）
 
-| Browser | WebGPU Status |
+| 浏览器 | WebGPU 状态 |
 |---------|---------------|
-| Chrome/Edge 113+ | Stable since April 2023 |
-| Firefox | Nightly only, ~90% spec compliance |
-| Safari 26+ | Supported since beta (June 2025) |
+| Chrome/Edge 113+ | 自 2023 年 4 月起稳定 |
+| Firefox | 仅 Nightly，约 90% 规范符合度 |
+| Safari 26+ | 自 beta 版起支持（2025 年 6 月） |
 
-### 2.3 WebGPU Limitations for ML
+### 2.3 WebGPU 用于机器学习的局限
 
-| Constraint | Impact | Mitigation |
+| 约束 | 影响 | 缓解措施 |
 |-----------|--------|------------|
-| GPU memory: ~4-6 GB practical limit | Cannot run large ViT models | Use `tiny_test` (~12K) or `vit_small_patch16` (~22M) |
-| No native threading in WASM | Training loop is single-threaded | Acceptable for demo scale |
-| Buffer size limits | Large tensors may fail on some GPUs | Keep batch size small (1-4) |
-| First-run shader compilation stall | 1-3s pause on first inference | Show loading indicator |
-| HTTPS required | Must serve over HTTPS or localhost | Standard deployment practice |
-| No filesystem access | Cannot load images from disk | Use synthetic data or canvas/upload |
+| GPU 内存：实际约 4-6 GB 上限 | 无法运行大型 ViT 模型 | 使用 `tiny_test`（约 12K）或 `vit_small_patch16`（约 22M） |
+| WASM 中没有原生线程 | 训练循环为单线程 | 对演示规模可以接受 |
+| 缓冲区大小限制 | 大张量在某些 GPU 上可能失败 | 保持小批大小（1-4） |
+| 首次运行着色器编译停顿 | 首次推理暂停 1-3 秒 | 显示加载指示器 |
+| 需要 HTTPS | 必须通过 HTTPS 或 localhost 提供服务 | 标准部署实践 |
+| 无文件系统访问 | 无法从磁盘加载图像 | 使用合成数据或画布/上传 |
 
 ---
 
-## 3. Architecture
+## 3. 架构
 
-### 3.1 Crate Organization
+### 3.1 Crate 组织
 
 ```text
 crates/
@@ -84,7 +73,7 @@ crates/
         └── style.css
 ```
 
-### 3.2 Backend Configuration
+### 3.2 后端配置
 
 ```rust
 // For WebGPU-capable browsers
@@ -94,33 +83,30 @@ type WebBackend = Autodiff<Wgpu>;
 type CpuBackend = Autodiff<NdArray<f32>>;
 ```
 
-The demo should detect WebGPU availability at runtime and fall back to
-`NdArray` (CPU-via-WASM) if unavailable, with a warning about reduced
-performance.
+演示应在运行时检测 WebGPU 是否可用，若不可用则回退到 `NdArray`（经由 WASM 的 CPU），并给出性能下降的警告。
 
-### 3.3 Component Reuse from Existing Crates
+### 3.3 复用现有 crate 的组件
 
-| Component | Source Crate | Web Compatibility |
+| 组件 | 来源 crate | Web 兼容性 |
 |-----------|-------------|-------------------|
-| `VitConfig` presets | `jepa-vision` | Direct reuse — generic over `B` |
-| `VitEncoder` | `jepa-vision` | Direct reuse |
-| `IJepa` / `IJepaConfig` | `jepa-vision` | Direct reuse |
-| `TransformerPredictor` | `jepa-vision` | Direct reuse |
-| `BlockMasking` | `jepa-core` | Direct reuse |
-| `L2Energy`, `CosineEnergy` | `jepa-core` | Direct reuse |
-| `VICReg`, `BarlowTwins` | `jepa-core` | Direct reuse |
-| `Ema` | `jepa-core` | Direct reuse |
-| `AdamW` optimizer | `burn` | Direct reuse |
-| `WarmupCosineSchedule` | `jepa-train` | Direct reuse |
-| Image loading/preprocessing | `crates/jepa` | **Needs adaptation** — uses `image` crate with filesystem |
-| `Learner` / trainer | `burn-train` | **Not compatible** — needs custom WASM loop |
-| Checkpoint save/load | `jepa-train` | **Partial** — serialize to IndexedDB instead of files |
-| TUI dashboard | `crates/jepa` | **Not applicable** — replaced by HTML/JS UI |
+| `VitConfig` 预设 | `jepa-vision` | 直接复用 — 对 `B` 泛型 |
+| `VitEncoder` | `jepa-vision` | 直接复用 |
+| `IJepa` / `IJepaConfig` | `jepa-vision` | 直接复用 |
+| `TransformerPredictor` | `jepa-vision` | 直接复用 |
+| `BlockMasking` | `jepa-core` | 直接复用 |
+| `L2Energy`、`CosineEnergy` | `jepa-core` | 直接复用 |
+| `VICReg`、`BarlowTwins` | `jepa-core` | 直接复用 |
+| `Ema` | `jepa-core` | 直接复用 |
+| `AdamW` 优化器 | `burn` | 直接复用 |
+| `WarmupCosineSchedule` | `jepa-train` | 直接复用 |
+| 图像加载/预处理 | `crates/jepa` | **需要适配** — 使用带文件系统的 `image` crate |
+| `Learner` / trainer | `burn-train` | **不兼容** — 需要自定义 WASM 循环 |
+| 检查点保存/加载 | `jepa-train` | **部分** — 序列化到 IndexedDB 而非文件 |
+| 终端用户界面（TUI）仪表盘 | `crates/jepa` | **不适用** — 由 HTML/JS UI 取代 |
 
-**~80% of the ML pipeline is directly reusable** without modification because
-the codebase is generic over `B: Backend`.
+**约 80% 的机器学习流水线可直接复用**而无需修改，因为代码库对 `B: Backend` 泛型化。
 
-### 3.4 Data Flow
+### 3.4 数据流
 
 ```text
 Browser UI                          WASM Module (Rust)
@@ -158,132 +144,125 @@ Browser UI                          WASM Module (Rust)
 
 ---
 
-## 4. Demo Specification
+## 4. 演示规格说明
 
-### 4.1 Training Tab
+### 4.1 训练标签页
 
-**Model**: `VitConfig::tiny_test()` — 2 layers, dim=32, 2 heads, ~12K params
+**模型**：`VitConfig::tiny_test()` — 2 层、dim=32、2 个头、约 12K 参数
 
-**Data source**: Synthetic random tensors (no filesystem needed), matching
-the existing `SyntheticTraining` demo pattern.
+**数据来源**：合成随机张量（无需文件系统），与现有 `SyntheticTraining` 演示模式一致。
 
-**UI elements**:
-- Model preset selector (tiny_test only for training; larger for inference-only)
-- Hyperparameter controls: learning rate, batch size, steps, EMA momentum
-- Start / Pause / Reset buttons
-- Live charts (via Chart.js or similar):
-  - Total loss over steps
-  - Energy loss vs regularization loss
-  - Learning rate schedule curve
-  - EMA momentum curve
-- Step counter and elapsed time
-- Current mask visualization (context vs target patches as a grid)
+**UI 元素**：
+- 模型预设选择器（训练仅支持 tiny_test；仅推理时可用更大模型）
+- 超参数控件：学习率、批大小、步数、EMA 动量
+- 开始 / 暂停 / 重置按钮
+- 实时图表（通过 Chart.js 或类似库）：
+  - 总损失随步数变化
+  - 能量损失与正则化损失对比
+  - 学习率调度曲线
+  - EMA 动量曲线
+- 步数计数器与已用时间
+- 当前掩码可视化（以网格显示上下文与被掩码图块）
 
-**Training loop**: Uses `requestAnimationFrame` or `setInterval` to yield
-back to the browser between steps, preventing UI freezes.
+**训练循环**：使用 `requestAnimationFrame` 或 `setInterval` 在步骤之间将控制权让回浏览器，防止 UI 卡死。
 
-### 4.2 Inference Tab
+### 4.2 推理标签页
 
-**Model**: Either the just-trained model or a fresh random-init model
-at any preset size (up to `vit_base_patch16` for WebGPU, `vit_small_patch16`
-for CPU fallback).
+**模型**：刚训练完成的模型，或任意预设大小的全新随机初始化模型（WebGPU 下最大到 `vit_base_patch16`，CPU 回退下为 `vit_small_patch16`）。
 
-**Input sources**:
-1. Built-in synthetic demo patterns (gradient, checkerboard, rings, etc. —
-   reusing the existing `demo_pattern_images()` logic)
-2. User-uploaded image (via `<input type="file">` or drag-and-drop)
-3. Canvas drawing (freehand, like Burn's MNIST demo)
+**输入来源**：
+1. 内置合成演示图案（渐变、棋盘格、圆环等 — 复用现有的 `demo_pattern_images()` 逻辑）
+2. 用户上传的图像（通过 `<input type="file">` 或拖放）
+3. 画布绘制（自由手绘，类似 Burn 的 MNIST 演示）
 
-**Output visualization**:
-- Per-patch representation norms as a heatmap overlay
-- Embedding statistics (mean, std, min, max)
-- Token-level cosine similarity matrix
-- Latency per inference call
+**输出可视化**：
+- 以热力图叠加显示每个图块的表示范数
+- 嵌入统计量（均值、标准差、最小值、最大值）
+- token 级余弦相似度矩阵
+- 每次推理调用的延迟
 
-### 4.3 Architecture Visualization Tab
+### 4.3 架构可视化标签页
 
-**Static/interactive diagram** showing:
-- JEPA architecture (context encoder → predictor → target encoder)
-- Data flow with mask overlay
-- EMA relationship between encoders
-- Clickable components linking to the relevant Rust source modules
+**静态/交互式示意图**，展示：
+- JEPA 架构（上下文编码器 → 预测器 → 目标编码器）
+- 带掩码叠加的数据流
+- 编码器之间的 EMA 关系
+- 可点击组件，链接到相关的 Rust 源码模块
 
 ---
 
-## 5. Implementation Plan
+## 5. 实现计划
 
-### Phase 1: Skeleton (1-2 days)
+### 阶段 1：骨架（1-2 天）
 
-1. Create `crates/jepa-web/` with `Cargo.toml` targeting `wasm32-unknown-unknown`
-2. Configure `burn` + `burn-wgpu` with WASM features
-3. Expose a minimal `#[wasm_bindgen]` function: create a `VitEncoder<Wgpu>`,
-   run one forward pass on random data, return embedding stats
-4. Set up `trunk` build pipeline with `index.html`
-5. Verify it runs in Chrome with WebGPU
+1. 创建 `crates/jepa-web/`，其 `Cargo.toml` 以 `wasm32-unknown-unknown` 为目标
+2. 配置带 WASM 特性的 `burn` + `burn-wgpu`
+3. 暴露一个最小的 `#[wasm_bindgen]` 函数：创建 `VitEncoder<Wgpu>`，在随机数据上运行一次前向传播，返回嵌入统计量
+4. 设置带 `index.html` 的 `trunk` 构建流水线
+5. 验证其在启用 WebGPU 的 Chrome 中运行
 
-### Phase 2: Inference Demo (2-3 days)
+### 阶段 2：推理演示（2-3 天）
 
-1. Wire up image upload → preprocessing → encoder forward → display results
-2. Add synthetic demo patterns from existing `demo.rs` (adapted for WASM)
-3. Build patch-norm heatmap visualization
-4. Add model preset selector
-5. Implement CPU fallback detection + `NdArray` backend path
+1. 接通图像上传 → 预处理 → 编码器前向 → 显示结果
+2. 添加来自现有 `demo.rs` 的合成演示图案（为 WASM 适配）
+3. 构建图块范数热力图可视化
+4. 添加模型预设选择器
+5. 实现 CPU 回退检测 + `NdArray` 后端路径
 
-### Phase 3: Training Demo (3-5 days)
+### 阶段 3：训练演示（3-5 天）
 
-1. Port the training loop from `commands/train.rs` to an async-yield pattern
-2. Wire up `Autodiff<Wgpu>` backend with `AdamW` optimizer
-3. Implement step-by-step execution with JS-side scheduling
-4. Build live loss chart with streaming data from WASM
-5. Add mask visualization (context/target patch grid)
-6. Add hyperparameter controls and start/pause/reset
+1. 将 `commands/train.rs` 中的训练循环移植为异步让出模式
+2. 接通带 `AdamW` 优化器的 `Autodiff<Wgpu>` 后端
+3. 实现带 JS 侧调度的逐步执行
+4. 构建实时损失图表，流式接收来自 WASM 的数据
+5. 添加掩码可视化（上下文/目标图块网格）
+6. 添加超参数控件与开始/暂停/重置
 
-### Phase 4: Polish (2-3 days)
+### 阶段 4：打磨（2-3 天）
 
-1. Architecture diagram tab
-2. Responsive layout and mobile support
-3. Performance profiling and optimization
-4. Error handling and browser compatibility warnings
-5. Deployment pipeline (GitHub Pages or similar)
+1. 架构图标签页
+2. 响应式布局与移动端支持
+3. 性能分析与优化
+4. 错误处理与浏览器兼容性警告
+5. 部署流水线（GitHub Pages 或类似方案）
 
-**Estimated total**: 8-13 days of focused development
+**预计总计**：8-13 天的专注开发
 
 ---
 
-## 6. Risks & Mitigations
+## 6. 风险与缓解措施
 
-| Risk | Likelihood | Impact | Mitigation |
+| 风险 | 可能性 | 影响 | 缓解措施 |
 |------|-----------|--------|------------|
-| `Autodiff<Wgpu>` fails to compile to WASM | Low | Blocking | Fall back to `Autodiff<NdArray>` for training; keep inference on Wgpu |
-| Training is too slow in browser | Medium | Demo quality | Use `tiny_test` preset (~12K params); show it's real training, not fast training |
-| WASM binary too large | Medium | UX | Use `wasm-opt`, strip debug info; target <5MB |
-| `burn-wgpu` WASM compilation hits recursion limits | Low | Fixable | Add `#![recursion_limit = "256"]` |
-| `image` crate doesn't compile to WASM | Medium | Moderate | Use raw pixel arrays from JS canvas; bypass `image` crate in web path |
-| WebGPU not available in user's browser | Medium | Partial | CPU fallback with clear performance warning |
-| `rand` crate thread_rng unavailable in WASM | Low | Fixable | Use `ChaCha8Rng::seed_from_u64()` — already used in existing code |
-| Memory pressure on large models | High for >base | Demo scope | Limit training to tiny/small; allow inference up to base |
+| `Autodiff<Wgpu>` 编译到 WASM 失败 | 低 | 阻塞 | 训练回退到 `Autodiff<NdArray>`；推理仍保留在 Wgpu |
+| 浏览器中训练过慢 | 中 | 演示质量 | 使用 `tiny_test` 预设（约 12K 参数）；展示这是真实的训练，而非快速的训练 |
+| WASM 二进制过大 | 中 | 用户体验 | 使用 `wasm-opt`、剥离调试信息；目标 <5MB |
+| `burn-wgpu` WASM 编译触及递归限制 | 低 | 可修复 | 添加 `#![recursion_limit = "256"]` |
+| `image` crate 无法编译到 WASM | 中 | 中等 | 使用来自 JS 画布的原始像素数组；在 Web 路径中绕过 `image` crate |
+| 用户浏览器不支持 WebGPU | 中 | 部分 | CPU 回退，并给出明确的性能警告 |
+| `rand` crate 的 thread_rng 在 WASM 中不可用 | 低 | 可修复 | 使用 `ChaCha8Rng::seed_from_u64()` — 现有代码已在使用 |
+| 大型模型的内存压力 | 超过 base 时为高 | 演示范围 | 训练限制为 tiny/small；推理允许到 base |
 
 ---
 
-## 7. Dependencies (New)
+## 7. 依赖（新增）
 
-| Crate | Purpose | WASM Compatible |
+| Crate | 用途 | WASM 兼容 |
 |-------|---------|-----------------|
-| `wasm-bindgen` | Rust ↔ JS interop | Yes (core purpose) |
-| `web-sys` | Browser API access (console, DOM) | Yes |
-| `js-sys` | JavaScript type bindings | Yes |
-| `console_error_panic_hook` | Better panic messages in browser | Yes |
-| `getrandom` with `js` feature | RNG entropy source in WASM | Yes |
-| `serde-wasm-bindgen` | Struct serialization to JS | Yes |
+| `wasm-bindgen` | Rust ↔ JS 互操作 | 是（核心用途） |
+| `web-sys` | 浏览器 API 访问（console、DOM） | 是 |
+| `js-sys` | JavaScript 类型绑定 | 是 |
+| `console_error_panic_hook` | 浏览器中更好的 panic 消息 | 是 |
+| `getrandom` 配合 `js` 特性 | WASM 中的 RNG 熵源 | 是 |
+| `serde-wasm-bindgen` | 结构体序列化到 JS | 是 |
 
-**Note**: Adding dependencies to the workspace requires approval per CLAUDE.md
-gating rules. This section documents what would be needed.
+**注意**：根据 CLAUDE.md 的门控规则，向工作区添加依赖需要批准。本节记录需要哪些依赖。
 
 ---
 
-## 8. Build & Development
+## 8. 构建与开发
 
-### Build Command
+### 构建命令
 ```bash
 # Install trunk
 cargo install trunk
@@ -293,7 +272,7 @@ cd crates/jepa-web
 trunk serve --open
 ```
 
-### Cargo.toml Sketch
+### Cargo.toml 草图
 ```toml
 [package]
 name = "jepa-web"
@@ -327,48 +306,40 @@ cpu-only = []
 
 ---
 
-## 9. Prior Art & References
+## 9. 先前工作与参考文献
 
-- [Burn MNIST Inference Web Demo](https://github.com/tracel-ai/burn/tree/main/examples/mnist-inference-web) — inference-only, uses wasm-bindgen
-- [Burn Image Classification Web](https://github.com/tracel-ai/burn) — inference with WGPU + WebGPU
-- [Burn's Cross-Platform GPU Backend Blog Post](https://burn.dev/blog/cross-platform-gpu-backend/) — architecture of burn-wgpu
-- [burn-wgpu crate](https://crates.io/crates/burn-wgpu) — v0.20.1, WebGPU backend
-- [Trunk WASM Bundler](https://trunkrs.dev/) — build tool for Rust WASM web apps
-- [WebGPU Browser AI Guide](https://aicompetence.org/ai-in-browser-with-webgpu/) — current state of WebGPU for ML
-- [WebGPU Bugs Holding Back Browser AI](https://medium.com/@marcelo.emmerich/webgpu-bugs-are-holding-back-the-browser-ai-revolution-27d5f8c1dfca) — practical limitations
-- [Client-Side AI in 2025](https://medium.com/@sauravgupta2800/client-side-ai-in-2025-what-i-learned-running-ml-models-entirely-in-the-browser-aa12683f457f) — lessons learned
-
----
-
-## 10. Open Questions
-
-1. **Should training run on `Autodiff<Wgpu>` or `Autodiff<NdArray>`?**
-   `Autodiff<Wgpu>` is the aspirational target (GPU-accelerated training in
-   browser), but `Autodiff<NdArray>` is safer and proven. A feature flag
-   could support both.
-
-2. **Should the web crate live in the workspace or be standalone?**
-   Workspace membership is simpler for path dependencies, but adds WASM
-   target requirements to CI. A separate workspace with path deps might
-   be cleaner.
-
-3. **UI framework**: Pure JS/HTML vs Yew/Leptos/Dioxus (Rust WASM UI frameworks)?
-   Pure JS is simpler, faster to develop, and avoids doubling the WASM binary
-   size. Recommended for v1.
-
-4. **Pre-trained weights**: Should the demo ship with pre-trained checkpoint
-   weights for more meaningful inference, or is random-init sufficient for
-   demonstrating the architecture? Pre-trained weights add download size
-   but dramatically improve the inference demo's educational value.
+- [Burn MNIST Inference Web Demo](https://github.com/tracel-ai/burn/tree/main/examples/mnist-inference-web) — 仅推理，使用 wasm-bindgen
+- [Burn Image Classification Web](https://github.com/tracel-ai/burn) — 使用 WGPU + WebGPU 进行推理
+- [Burn's Cross-Platform GPU Backend Blog Post](https://burn.dev/blog/cross-platform-gpu-backend/) — burn-wgpu 的架构
+- [burn-wgpu crate](https://crates.io/crates/burn-wgpu) — v0.20.1，WebGPU 后端
+- [Trunk WASM Bundler](https://trunkrs.dev/) — 用于 Rust WASM Web 应用的构建工具
+- [WebGPU Browser AI Guide](https://aicompetence.org/ai-in-browser-with-webgpu/) — WebGPU 用于机器学习的现状
+- [WebGPU Bugs Holding Back Browser AI](https://medium.com/@marcelo.emmerich/webgpu-bugs-are-holding-back-the-browser-ai-revolution-27d5f8c1dfca) — 实际限制
+- [Client-Side AI in 2025](https://medium.com/@sauravgupta2800/client-side-ai-in-2025-what-i-learned-running-ml-models-entirely-in-the-browser-aa12683f457f) — 经验教训
 
 ---
 
-## 11. Success Criteria
+## 10. 待定问题
 
-- [ ] User opens a URL, sees JEPA training loss decreasing in real-time in their browser
-- [ ] Zero server-side computation — everything runs client-side
-- [ ] Training uses the real jepa-rs code paths (masking, energy, EMA, optimizer)
-- [ ] Inference produces and visualizes patch-level embeddings
-- [ ] Works in Chrome stable with WebGPU; graceful fallback for other browsers
-- [ ] WASM bundle < 5 MB (excluding any pre-trained weights)
-- [ ] Page load to first training step < 5 seconds on modern hardware
+1. **训练应在 `Autodiff<Wgpu>` 还是 `Autodiff<NdArray>` 上运行？**
+   `Autodiff<Wgpu>` 是理想目标（浏览器中的 GPU 加速训练），但 `Autodiff<NdArray>` 更安全且经过验证。可用一个特性开关同时支持两者。
+
+2. **Web crate 应放在工作区中还是独立存在？**
+   作为工作区成员对路径依赖更简单，但会给持续集成（CI）增加 WASM 目标要求。带路径依赖的独立工作区可能更清晰。
+
+3. **UI 框架**：纯 JS/HTML 还是 Yew/Leptos/Dioxus（Rust WASM UI 框架）？
+   纯 JS 更简单、开发更快，且避免 WASM 二进制体积翻倍。建议 v1 采用。
+
+4. **预训练权重**：演示应附带预训练检查点权重以获得更有意义的推理，还是随机初始化就足以展示架构？预训练权重会增加下载体积，但会显著提升推理演示的教学价值。
+
+---
+
+## 11. 成功标准
+
+- [ ] 用户打开 URL，在其浏览器中看到 JEPA 训练损失实时下降
+- [ ] 零服务器端计算 — 一切都在客户端运行
+- [ ] 训练使用真实的 jepa-rs 代码路径（掩码、能量、EMA、优化器）
+- [ ] 推理生成并可视化图块级嵌入
+- [ ] 在启用 WebGPU 的 Chrome 稳定版中可用；对其他浏览器优雅回退
+- [ ] WASM 包 < 5 MB（不含任何预训练权重）
+- [ ] 在现代硬件上页面加载到首个训练步 < 5 秒

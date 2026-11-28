@@ -1,33 +1,29 @@
-# Production Gaps
+# 生产差距
 
-This register is intentionally blunt. It tracks what still blocks an unqualified
-"production ready" claim.
+本清单有意直白。它记录仍会阻碍作出无条件“生产就绪”声明的各项问题。
 
-## Verdict Today
+## 当前结论
 
-`jepa-rs` is not yet production ready as a whole project. The library and CLI
-surfaces are in better shape than the browser and runtime-adapter surfaces, but
-the repo still has correctness and release-confidence gaps that should be fixed
-before claiming that standard publicly.
+`jepa-rs` 作为整体项目尚未达到生产就绪。库与命令行界面（CLI）接口的状况优于
+浏览器与运行时适配器接口，但仓库仍存在正确性与发布信心方面的差距，应在公开
+宣称达到该标准之前予以修复。
 
-## Ranked Gaps
+## 差距排序
 
-| Severity | Gap | Why it matters | Current state |
+| 严重程度 | 差距 | 为何重要 | 当前状态 |
 |----------|-----|----------------|---------------|
-| Red | Strict video parity is still missing | V-JEPA can drift semantically without a fixture-based backstop | Image parity exists; video parity is pending |
-| Red | ONNX graph execution is not production-grade | Callers can assume runtime inference is as trustworthy as metadata loading when it is not | Metadata and initializer loading are supported; tract execution remains a prototype path |
-| Orange | Browser demo exported path is CPU-backed only | The repo has WebGPU scaffolding, but callers should not infer a validated GPU browser runtime | Docs now call this out; runtime selection is still future work |
-| Orange | Release smoke does not cover `jepa` and `jepa-web` packaging | Published surfaces can regress outside the current package-smoke safety net | CI package smoke covers only the core library crates |
-| Orange | Performance expectations are undocumented | Criterion benchmarks exist, but no budget or regression threshold tells users what "fast enough" means | Bench smoke exists; no enforced SLO-style budget |
+| 红色 | 仍缺少严格的视频一致性（parity） | 缺少基于夹具的兜底时，V-JEPA 可能在语义上发生漂移 | 图像一致性已具备；视频一致性尚待完成 |
+| 红色 | ONNX 图执行尚未达到生产级 | 调用方可能误以为运行时推理与元数据加载同样可信，而事实并非如此 | 元数据与初始化器加载已受支持；tract 执行仍为原型路径 |
+| 橙色 | 浏览器演示的导出路径仅基于 CPU | 仓库已有 WebGPU 脚手架，但调用方不应据此推断存在经过验证的 GPU 浏览器运行时 | 文档现已说明这一点；运行时选择仍属未来工作 |
+| 橙色 | 发布冒烟测试未覆盖 `jepa` 与 `jepa-web` 的打包 | 已发布的接口可能在当前包冒烟测试的安全网之外发生回归 | 持续集成（CI）的包冒烟测试仅覆盖核心库 crate |
+| 橙色 | 性能预期未写入文档 | 虽已有 Criterion 基准测试，但没有任何预算或回归阈值告诉用户“足够快”意味着什么 | 已有基准测试冒烟检查；未强制实施 SLO 式预算 |
 
-## Non-Goals For This Repo
+## 本仓库的非目标
 
-Some classic production-service requirements do not apply directly here because
-this project is not a network service:
+由于本项目并非网络服务，某些经典的生产服务要求并不直接适用：
 
-- No HTTP health endpoint
-- No request tracing or distributed trace IDs
-- No rollout controller or service rollback orchestration
+- 不提供 HTTP 健康检查端点
+- 不提供请求追踪或分布式 trace ID
+- 不提供发布（rollout）控制器或服务回滚编排
 
-The relevant standard here is truthful library behavior, strong regression
-coverage, repeatable release gates, and explicit limitations.
+此处的相关标准是：库行为真实可信、回归覆盖充分、发布门禁可重复，以及限制明确。

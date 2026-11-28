@@ -1,6 +1,6 @@
-//! I-JEPA (Image Joint Embedding Predictive Architecture).
+//! I-JEPA（图像联合嵌入预测架构）。
 //!
-//! Complete I-JEPA pipeline for self-supervised image representation learning.
+//! 用于自监督图像表示学习的完整 I-JEPA 流水线。
 //!
 //! ```text
 //!                    ┌──────────────────┐
@@ -16,12 +16,12 @@
 //!                          ↑ EMA(θ → ξ)
 //! ```
 //!
-//! [`IJepa::forward_step_strict`] implements the full masked training
-//! forward pass with **pre-encoder** token filtering, matching the
-//! reference PyTorch implementation for exact parity.
+//! [`IJepa::forward_step_strict`] 实现完整的掩码训练前向传播，
+//! 采用 **编码器前（pre-encoder）** 的 token 过滤，与参考 PyTorch 实现
+//! 精确对齐（parity）。
 //!
-//! Reference: Assran et al. (2023), *Self-Supervised Learning from Images
-//! with a Joint-Embedding Predictive Architecture*, CVPR.
+//! 参考文献：Assran et al. (2023)，*Self-Supervised Learning from Images
+//! with a Joint-Embedding Predictive Architecture*，CVPR。
 
 use burn::nn::{LayerNorm, LayerNormConfig, Linear, LinearConfig};
 use burn::prelude::*;
@@ -31,9 +31,9 @@ use burn::tensor::module::embedding;
 use jepa_core::types::{Energy, MaskError, MaskSpec, Representation};
 use jepa_core::{CollapseRegularizer, EnergyFn, Predictor};
 
-/// Configuration for the transformer predictor.
+/// Transformer 预测器的配置。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_vision::image::TransformerPredictorConfig;
@@ -61,23 +61,23 @@ use jepa_core::{CollapseRegularizer, EnergyFn, Predictor};
 /// ```
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct TransformerPredictorConfig {
-    /// Input embedding dimension (from encoder output).
+    /// 输入嵌入维度（来自编码器输出）。
     pub encoder_embed_dim: usize,
-    /// Predictor internal embedding dimension.
+    /// 预测器内部嵌入维度。
     pub predictor_embed_dim: usize,
-    /// Number of predictor transformer layers.
+    /// 预测器 Transformer 层数。
     pub num_layers: usize,
-    /// Number of attention heads in the predictor.
+    /// 预测器中的注意力头数。
     pub num_heads: usize,
-    /// Maximum flattened token position supported by the predictor.
+    /// 预测器支持的最大展平 token 位置。
     ///
-    /// Set this to the encoder token count, not just the number of masked
-    /// targets in a single training step.
+    /// 应设为本编码器的 token 数量，而非单次训练步骤中被掩码的
+    /// 目标数量。
     pub max_target_len: usize,
 }
 
 impl TransformerPredictorConfig {
-    /// Initialize a [`TransformerPredictor`] module.
+    /// 初始化 [`TransformerPredictor`] 模块。
     pub fn init<B: Backend>(&self, device: &B::Device) -> TransformerPredictor<B> {
         let input_proj =
             LinearConfig::new(self.encoder_embed_dim, self.predictor_embed_dim).init(device);
@@ -111,38 +111,37 @@ impl TransformerPredictorConfig {
     }
 }
 
-/// Transformer-based predictor for I-JEPA.
+/// 用于 I-JEPA 的 Transformer 预测器。
 ///
-/// Predicts target representations from context representations using
-/// attention over concatenated context tokens and position-conditioned
-/// prediction tokens.
+/// 通过对拼接后的上下文 token 与位置条件化的预测 token 施加注意力，
+/// 从上下文表示预测目标表示。
 ///
-/// Architecture:
-/// 1. Project context to predictor dimension
-/// 2. Build position-conditioned prediction tokens for the requested targets
-/// 3. Concatenate prediction tokens with context
-/// 4. Apply self-attention transformer blocks
-/// 5. Extract prediction token outputs
-/// 6. Project back to encoder dimension
+/// 架构：
+/// 1. 将上下文投影到预测器维度
+/// 2. 为请求的目标构建位置条件化的预测 token
+/// 3. 将预测 token 与上下文拼接
+/// 4. 应用自注意力 Transformer 块
+/// 5. 提取预测 token 的输出
+/// 6. 投影回编码器维度
 #[derive(Module, Debug)]
 pub struct TransformerPredictor<B: Backend> {
-    /// Project encoder output to predictor dimension.
+    /// 将编码器输出投影到预测器维度。
     input_proj: Linear<B>,
-    /// Project predictor output back to encoder dimension.
+    /// 将预测器输出投影回编码器维度。
     output_proj: Linear<B>,
-    /// Transformer blocks for the predictor.
+    /// 预测器的 Transformer 块。
     blocks: Vec<PredictorBlock<B>>,
-    /// Final layer norm.
+    /// 最终层归一化。
     norm: LayerNorm<B>,
-    /// Position-conditioned prediction token table. Shape: `[max_position, predictor_embed_dim]`
+    /// 位置条件化的预测 token 表。形状：`[max_position, predictor_embed_dim]`
     prediction_tokens: Tensor<B, 2>,
-    /// Predictor embedding dimension.
+    /// 预测器嵌入维度。
     predictor_embed_dim: usize,
-    /// Encoder embedding dimension (output dimension).
+    /// 编码器嵌入维度（输出维度）。
     encoder_embed_dim: usize,
 }
 
-/// Errors returned by [`TransformerPredictor::try_predict`].
+/// [`TransformerPredictor::try_predict`] 返回的错误。
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 pub enum PredictorError {
     #[error(
@@ -178,7 +177,7 @@ impl<B: Backend> Predictor<B> for TransformerPredictor<B> {
 }
 
 impl<B: Backend> TransformerPredictor<B> {
-    /// Fallible predictor path for caller-controlled target positions.
+    /// 供调用方控制目标位置的可失败预测路径。
     pub fn try_predict(
         &self,
         context: &Representation<B>,
@@ -216,27 +215,27 @@ impl<B: Backend> TransformerPredictor<B> {
             });
         }
 
-        // 1. Project context to predictor dimension
+        // 1. 将上下文投影到预测器维度
         let ctx = self.input_proj.forward(context.embeddings.clone());
 
-        // 2. Select prediction tokens using the actual target positions.
+        // 2. 使用实际的目标位置选择预测 token。
         let pred_tokens = embedding(self.prediction_tokens.clone(), target_positions);
 
-        // 3. Concatenate context + prediction tokens: [batch, ctx_len + num_targets, dim]
+        // 3. 拼接上下文 + 预测 token：[batch, ctx_len + num_targets, dim]
         let combined = Tensor::cat(vec![ctx, pred_tokens], 1);
         let ctx_len = context.embeddings.dims()[1];
         let total_len = ctx_len + num_targets;
 
-        // 4. Apply transformer blocks
+        // 4. 应用 Transformer 块
         let mut x = combined;
         for block in &self.blocks {
             x = block.forward(x);
         }
 
-        // 5. Extract prediction token outputs (last num_targets positions)
+        // 5. 提取预测 token 输出（最后 num_targets 个位置）
         let pred_out = x.slice([0..batch, ctx_len..total_len, 0..self.predictor_embed_dim]);
 
-        // 6. Normalize and project back to encoder dimension
+        // 6. 归一化并投影回编码器维度
         let pred_out = self.norm.forward(pred_out);
         let pred_out = self.output_proj.forward(pred_out);
 
@@ -269,7 +268,7 @@ fn sinusoidal_prediction_tokens<B: Backend>(
     )
 }
 
-// --- Predictor Transformer Block ---
+// --- 预测器 Transformer 块 ---
 
 #[derive(Debug, Clone)]
 struct PredictorBlockConfig {
@@ -372,43 +371,42 @@ impl<B: Backend> PredictorMlp<B> {
     }
 }
 
-/// I-JEPA model combining encoder pair and predictor.
+/// 结合编码器对与预测器的 I-JEPA 模型。
 ///
-/// Provides a high-level interface for the I-JEPA pipeline (Assran et al., 2023).
+/// 为 I-JEPA 流水线（Assran et al., 2023）提供高层接口。
 #[derive(Module, Debug)]
 pub struct IJepa<B: Backend> {
-    /// Context encoder — trained via gradient descent.
+    /// 上下文编码器——通过梯度下降训练。
     pub context_encoder: crate::vit::VitEncoder<B>,
-    /// Target encoder — updated via EMA (no gradients).
+    /// 目标编码器——通过 EMA 更新（无梯度）。
     pub target_encoder: crate::vit::VitEncoder<B>,
-    /// Predictor — predicts target representations from context.
+    /// 预测器——根据上下文预测目标表示。
     pub predictor: TransformerPredictor<B>,
 }
 
-/// Output of a strict masked I-JEPA forward step.
+/// 严格掩码 I-JEPA 前向步骤的输出。
 ///
-/// Unlike the generic trainer helper, the context representation is produced
-/// from visible tokens only, so hidden target patches never participate in
-/// context self-attention.
+/// 与通用训练器辅助函数不同，上下文表示仅由可见 token 生成，
+/// 因此被隐藏的目标图块从不参与上下文自注意力。
 #[derive(Debug, Clone)]
 pub struct StrictIJepaForwardOutput<B: Backend> {
-    /// Prediction energy (main loss signal). Shape: `[1]`
+    /// 预测能量（主要损失信号）。形状：`[1]`
     pub energy: Energy<B>,
-    /// Collapse prevention regularization loss. Shape: `[1]`
+    /// 防止表示坍缩的正则化损失。形状：`[1]`
     pub regularization: Tensor<B, 1>,
-    /// Total loss (energy + weighted regularization). Shape: `[1]`
+    /// 总损失（能量 + 加权正则化）。形状：`[1]`
     pub total_loss: Tensor<B, 1>,
-    /// The mask used for this step.
+    /// 本步使用的掩码。
     pub mask: MaskSpec,
-    /// Strictly encoded context representation.
+    /// 严格编码的上下文表示。
     pub context: Representation<B>,
-    /// Predicted target representations.
+    /// 预测的目标表示。
     pub predicted: Representation<B>,
-    /// Actual target representations from the target encoder.
+    /// 来自目标编码器的实际目标表示。
     pub target: Representation<B>,
 }
 
-/// Errors returned by [`IJepa::try_forward_step_strict`].
+/// [`IJepa::try_forward_step_strict`] 返回的错误。
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum StrictIJepaError {
     #[error(transparent)]
@@ -418,11 +416,10 @@ pub enum StrictIJepaError {
 }
 
 impl<B: Backend> IJepa<B> {
-    /// Encode only visible context patches before self-attention runs.
+    /// 在自注意力运行前仅编码可见的上下文图块。
     ///
-    /// This method assumes `context_indices` are already valid for the current
-    /// image grid. Use [`IJepa::try_forward_step_strict`] when the indices come
-    /// from caller-controlled masking data.
+    /// 本方法假定 `context_indices` 对当前图像网格已有效。当索引来自
+    /// 调用方控制的掩码数据时，请使用 [`IJepa::try_forward_step_strict`]。
     pub fn encode_context_strict(
         &self,
         images: &Tensor<B, 4>,
@@ -432,16 +429,16 @@ impl<B: Backend> IJepa<B> {
             .forward_visible_tokens(images, context_indices)
     }
 
-    /// Execute a strict masked I-JEPA forward step.
+    /// 执行严格掩码的 I-JEPA 前向步骤。
     ///
-    /// The target encoder still sees the full input, but the context encoder is
-    /// restricted to visible patches before any attention mixing occurs.
+    /// 目标编码器仍会看到完整输入，但上下文编码器在任何注意力混合发生前
+    /// 就被限制为仅使用可见图块。
     ///
     /// # Panics
     ///
-    /// Panics if `mask` is invalid or if the predictor receives target
-    /// positions outside its configured capacity. Use
-    /// [`IJepa::try_forward_step_strict`] for typed error reporting.
+    /// 若 `mask` 无效，或预测器收到的目标位置超出其配置容量，则会 panic。
+    /// 如需带类型的错误报告，请使用
+    /// [`IJepa::try_forward_step_strict`]。
     pub fn forward_step_strict<EF, CR>(
         &self,
         images: &Tensor<B, 4>,
@@ -462,7 +459,7 @@ impl<B: Backend> IJepa<B> {
             )
     }
 
-    /// Execute a strict masked I-JEPA forward step with typed error reporting.
+    /// 执行严格掩码的 I-JEPA 前向步骤，并提供带类型的错误报告。
     pub fn try_forward_step_strict<EF, CR>(
         &self,
         images: &Tensor<B, 4>,
@@ -530,17 +527,17 @@ pub(crate) fn target_positions_tensor<B: Backend>(
     )
 }
 
-/// Configuration for the I-JEPA model.
+/// I-JEPA 模型的配置。
 #[derive(Debug, Clone)]
 pub struct IJepaConfig {
-    /// ViT encoder config (shared by context and target encoders).
+    /// ViT 编码器配置（由上下文编码器和目标编码器共享）。
     pub encoder: crate::vit::VitConfig,
-    /// Predictor config.
+    /// 预测器配置。
     pub predictor: TransformerPredictorConfig,
 }
 
 impl IJepaConfig {
-    /// Create a tiny config suitable for testing.
+    /// 创建适合测试的微型配置。
     pub fn tiny_test() -> Self {
         let encoder = crate::vit::VitConfig::tiny_test();
         Self {
@@ -555,7 +552,7 @@ impl IJepaConfig {
         }
     }
 
-    /// Initialize an [`IJepa`] model.
+    /// 初始化 [`IJepa`] 模型。
     pub fn init<B: Backend>(&self, device: &B::Device) -> IJepa<B> {
         IJepa {
             context_encoder: self.encoder.init(device),
@@ -760,21 +757,21 @@ mod tests {
 
     #[test]
     fn test_ijepa_full_pipeline() {
-        // End-to-end test: encode → mask → predict → compute energy
+        // 端到端测试：编码 → 掩码 → 预测 → 计算能量
         let config = IJepaConfig::tiny_test();
         let model = config.init::<TestBackend>(&device());
 
-        // 1. Create a test image
+        // 1. 创建测试图像
         let images: Tensor<TestBackend, 4> = Tensor::ones([1, 1, 8, 8], &device());
 
-        // 2. Encode with both encoders
+        // 2. 使用两个编码器进行编码
         let context_repr = model.context_encoder.forward(&images);
         let target_repr = model.target_encoder.forward(&images);
 
-        assert_eq!(context_repr.seq_len(), 16); // 4x4 grid
+        assert_eq!(context_repr.seq_len(), 16); // 4x4 网格
         assert_eq!(target_repr.seq_len(), 16);
 
-        // 3. Generate a mask
+        // 3. 生成掩码
         let masking = jepa_core::masking::BlockMasking {
             num_targets: 2,
             target_scale: (0.15, 0.3),
@@ -787,7 +784,7 @@ mod tests {
         let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(42);
         let mask = masking.generate_mask(&shape, &mut rng);
 
-        // 4. Predict target from context
+        // 4. 从上下文预测目标
         let num_targets = mask.target_indices.len();
         let target_pos = target_positions(&mask.target_indices, 1);
         let predicted = model.predictor.predict(&context_repr, &target_pos, None);
@@ -795,9 +792,9 @@ mod tests {
         assert_eq!(predicted.seq_len(), num_targets);
         assert_eq!(predicted.embed_dim(), 32);
 
-        // 5. Compute energy between predicted and actual target
-        // We need to extract target tokens from target_repr for fair comparison
-        // For this test, just verify energy is computable and finite
+        // 5. 计算预测目标与实际目标之间的能量
+        // 为公平比较，需要从 target_repr 中提取目标 token
+        // 本测试仅验证能量可计算且有限
         let energy = jepa_core::energy::L2Energy.compute(&predicted, &predicted);
         let val: f32 = energy.value.into_scalar().elem();
         assert!(val.is_finite(), "energy should be finite");
@@ -902,20 +899,20 @@ mod tests {
     }
 
     // ======================================================================
-    // BDD-aligned integration tests (matching specs/gherkin/features.feature)
+    // 与 BDD 对齐的集成测试（对应 specs/gherkin/features.feature）
     // ======================================================================
 
-    /// BDD: "Encode a batch of images into representations"
-    /// Given a ViT encoder with embed_dim and patch_size
-    /// When I encode a batch of images
-    /// Then I should get representations of the correct shape
-    /// And the representations should have non-zero variance across the batch
+    /// BDD："将一批图像编码为表示"
+    /// Given 一个具有 embed_dim 和 patch_size 的 ViT 编码器
+    /// When 我编码一批图像
+    /// Then 我应得到形状正确的表示
+    /// And 这些表示在批次维度上应具有非零方差
     #[test]
     fn bdd_encode_batch_correct_shape_and_nonzero_variance() {
         let config = crate::vit::VitConfig::tiny_test();
         let encoder = config.init::<TestBackend>(&device());
 
-        // Batch of 4 images, different values to ensure variance
+        // 4 张图像的批次，取值不同以确保有方差
         let batch_size = 4;
         let images: Tensor<TestBackend, 4> = Tensor::random(
             [batch_size, 1, 8, 8],
@@ -924,13 +921,13 @@ mod tests {
         );
         let repr = encoder.forward(&images);
 
-        // Shape: [4, 16, 32] (4x4 grid of patches, embed_dim=32)
+        // 形状：[4, 16, 32]（4x4 图块网格，embed_dim=32）
         assert_eq!(repr.batch_size(), batch_size);
         assert_eq!(repr.seq_len(), 16);
         assert_eq!(repr.embed_dim(), 32);
 
-        // Variance across the batch dimension should be non-zero
-        // Compute mean across batch, then measure deviation
+        // 批次维度上的方差应非零
+        // 先计算批次均值，再衡量偏差
         let mean_repr = repr.embeddings.clone().mean_dim(0); // [1, 16, 32]
         let diff = repr.embeddings.clone() - mean_repr;
         let variance: f32 = (diff.clone() * diff).mean().into_scalar().elem();
@@ -940,21 +937,21 @@ mod tests {
         );
     }
 
-    /// BDD: "Context and target encoders produce compatible representations"
-    /// Given a JEPA encoder pair with shared architecture
-    /// And the target encoder initialized as a copy of the context encoder
-    /// When I encode the same image with both encoders
-    /// Then the representations should be identical (freshly initialized, same weights)
+    /// BDD："上下文编码器与目标编码器产生兼容的表示"
+    /// Given 一对架构相同的 JEPA 编码器
+    /// And 目标编码器初始化为上下文编码器的副本
+    /// When 我用两个编码器编码同一张图像
+    /// Then 表示应完全相同（刚初始化，权重相同）
     #[test]
     fn bdd_encoder_pair_same_init_same_output() {
-        // Both encoders share the same config. Since they're freshly initialized
-        // with potentially different random weights, we create one and use it twice.
+        // 两个编码器共享同一配置。由于它们是新初始化的，
+        // 随机权重可能不同，因此创建一个并复用两次。
         let config = crate::vit::VitConfig::tiny_test();
         let encoder = config.init::<TestBackend>(&device());
 
         let images: Tensor<TestBackend, 4> = Tensor::ones([1, 1, 8, 8], &device());
 
-        // Encoding the same image with the same encoder instance gives identical output
+        // 用同一编码器实例编码同一图像，输出应完全相同
         let repr1 = encoder.forward(&images);
         let repr2 = encoder.forward(&images);
 
@@ -969,11 +966,11 @@ mod tests {
         );
     }
 
-    /// BDD: "EMA update makes target encoder lag behind context encoder"
-    /// Given a JEPA encoder pair
-    /// When I apply EMA update with momentum 0.99
-    /// Then the target encoder weights should move toward the context encoder
-    /// And the target encoder should NOT equal the context encoder
+    /// BDD："EMA 更新使目标编码器滞后于上下文编码器"
+    /// Given 一对 JEPA 编码器
+    /// When 我以动量 0.99 应用 EMA 更新
+    /// Then 目标编码器的权重应向上下文编码器靠拢
+    /// And 目标编码器不应等于上下文编码器
     #[test]
     fn bdd_ema_update_target_lags_context() {
         let config = IJepaConfig::tiny_test();
@@ -981,20 +978,20 @@ mod tests {
 
         let images: Tensor<TestBackend, 4> = Tensor::ones([1, 1, 8, 8], &device());
 
-        // Get initial representations
+        // 获取初始表示
         let ctx_repr = model.context_encoder.forward(&images);
         let tgt_repr = model.target_encoder.forward(&images);
 
-        // Since both are freshly initialized with DIFFERENT random weights,
-        // their outputs should differ
+        // 由于二者以不同的随机权重新初始化，
+        // 其输出应不同
         let initial_diff: f32 = (ctx_repr.embeddings.clone() - tgt_repr.embeddings.clone())
             .abs()
             .sum()
             .into_scalar()
             .elem();
 
-        // After many EMA updates, target should move toward context.
-        // We simulate this by computing what the target weight tensor would be.
+        // 经过多次 EMA 更新后，目标应向上下文靠拢。
+        // 这里通过计算目标权重张量应变为的值来模拟。
         let ema = jepa_core::ema::Ema::new(0.99);
         let target_val = 0.0f64;
         let online_val = 1.0f64;
@@ -1002,23 +999,23 @@ mod tests {
         for step in 0..500 {
             val = ema.step(val, online_val, step);
         }
-        // After 500 steps at momentum 0.99, should be close but not equal to 1.0
+        // 以动量 0.99 经过 500 步后，应接近但不等于 1.0
         assert!(val > 0.9, "EMA should converge toward online, got {val}");
         assert!(val < 1.0, "EMA should lag behind online, got {val}");
 
-        // Verify initial diff is non-zero (different initializations)
-        // This is a property of the architecture, not a guarantee — but with random
-        // init and non-trivial input, it should hold.
+        // 验证初始差异非零（初始化不同）
+        // 这是该架构的性质而非保证——但在随机初始化和
+        // 非平凡输入下应当成立。
         assert!(
             initial_diff >= 0.0,
             "initial representations computed successfully"
         );
     }
 
-    /// BDD: "Full I-JEPA pipeline with proper target extraction"
-    /// Given an I-JEPA model, masking strategy, and energy function
-    /// When I run the full forward pipeline (encode → mask → gather → predict → energy)
-    /// Then the energy should be finite and non-negative
+    /// BDD："带有正确目标提取的完整 I-JEPA 流水线"
+    /// Given 一个 I-JEPA 模型、掩码策略和能量函数
+    /// When 我运行完整的前向流水线（编码 → 掩码 → 收集 → 预测 → 能量）
+    /// Then 能量应为有限且非负
     #[test]
     fn bdd_full_ijepa_pipeline_with_gather() {
         let config = IJepaConfig::tiny_test();
@@ -1030,11 +1027,11 @@ mod tests {
             &device(),
         );
 
-        // 1. Encode
+        // 1. 编码
         let context_repr = model.context_encoder.forward(&images);
         let target_repr = model.target_encoder.forward(&images);
 
-        // 2. Generate mask
+        // 2. 生成掩码
         let masking = jepa_core::masking::BlockMasking {
             num_targets: 2,
             target_scale: (0.15, 0.3),
@@ -1048,24 +1045,24 @@ mod tests {
         let mask = masking.generate_mask(&shape, &mut rng);
         assert!(mask.validate().is_ok());
 
-        // 3. Gather target tokens using mask indices
+        // 3. 使用掩码索引收集目标 token
         let target_gathered = target_repr.gather(&mask.target_indices);
         assert_eq!(target_gathered.seq_len(), mask.target_indices.len());
         assert_eq!(target_gathered.batch_size(), 2);
 
-        // 4. Predict target from context
+        // 4. 从上下文预测目标
         let num_targets = mask.target_indices.len();
         let target_pos = target_positions(&mask.target_indices, 2);
         let predicted = model.predictor.predict(&context_repr, &target_pos, None);
         assert_eq!(predicted.seq_len(), num_targets);
 
-        // 5. Compute energy
+        // 5. 计算能量
         let energy = jepa_core::energy::L2Energy.compute(&predicted, &target_gathered);
         let val: f32 = energy.value.into_scalar().elem();
         assert!(val.is_finite(), "energy should be finite, got {val}");
         assert!(val >= 0.0, "L2 energy should be non-negative, got {val}");
 
-        // 6. Compute collapse regularization
+        // 6. 计算表示坍缩正则化
         let batch = 2;
         let embed_dim = predicted.embed_dim();
         let pred_flat = predicted
@@ -1084,11 +1081,11 @@ mod tests {
         );
     }
 
-    /// BDD: "Masking creates meaningful prediction tasks"
-    /// Given block masking
-    /// When I generate many masks
-    /// Then context + target should always partition all tokens
-    /// And masks should vary across seeds
+    /// BDD："掩码创建有意义的预测任务"
+    /// Given 块掩码
+    /// When 我生成大量掩码
+    /// Then 上下文 + 目标应始终划分全部 token
+    /// And 掩码应随随机种子而变化
     #[test]
     fn bdd_masking_creates_valid_prediction_tasks() {
         let masking = jepa_core::masking::BlockMasking {
@@ -1123,7 +1120,7 @@ mod tests {
             masks.push(mask);
         }
 
-        // At least some masks should differ
+        // 至少应有部分掩码不同
         let first_targets = &masks[0].target_indices;
         let some_differ = masks[1..]
             .iter()
@@ -1134,8 +1131,8 @@ mod tests {
     use proptest::prelude::*;
 
     proptest! {
-        /// Property: predictor output dimension always matches encoder_embed_dim,
-        /// regardless of number of targets.
+        /// 属性：无论目标数量多少，预测器输出维度始终与
+        /// encoder_embed_dim 匹配。
         #[test]
         fn prop_predictor_output_dim_matches_encoder(
             num_targets in 1usize..8,
@@ -1160,7 +1157,7 @@ mod tests {
             prop_assert_eq!(predicted.embed_dim(), encoder_embed_dim);
         }
 
-        /// Property: predictor output is always finite for normally-distributed context.
+        /// 属性：对于正态分布的上下文，预测器输出始终有限。
         #[test]
         fn prop_predictor_output_is_finite(
             batch in 1usize..3,

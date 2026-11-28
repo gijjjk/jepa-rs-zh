@@ -1,4 +1,4 @@
-//! Learning rate schedules for JEPA training.
+//! 用于 JEPA 训练的学习率调度。
 //!
 //! ```text
 //!      peak_lr ─────╮
@@ -10,24 +10,24 @@
 //!          0   warmup     total
 //! ```
 //!
-//! | Schedule | Behaviour |
+//! | 调度方式 | 行为 |
 //! |----------|-----------|
-//! | [`WarmupCosineSchedule`] | Linear warmup → cosine decay (I-JEPA, V-JEPA default) |
-//! | [`ConstantSchedule`] | Fixed LR (testing / fine-tuning) |
+//! | [`WarmupCosineSchedule`] | 线性预热 → 余弦衰减（I-JEPA、V-JEPA 默认） |
+//! | [`ConstantSchedule`] | 固定学习率（测试 / 微调） |
 
-/// A learning rate schedule.
+/// 学习率调度。
 ///
-/// Returns the learning rate for a given training step.
+/// 返回给定训练步的学习率。
 pub trait LrSchedule {
-    /// Get the learning rate at the given step.
+    /// 获取给定步处的学习率。
     fn get_lr(&self, step: usize) -> f64;
 }
 
-/// Warmup + cosine decay learning rate schedule.
+/// 预热 + 余弦衰减学习率调度。
 ///
-/// This is the standard schedule used by I-JEPA and V-JEPA:
-/// 1. Linear warmup from `start_lr` to `peak_lr` over `warmup_steps`
-/// 2. Cosine decay from `peak_lr` to `end_lr` over the remaining steps
+/// 这是 I-JEPA 与 V-JEPA 使用的标准调度：
+/// 1. 在 `warmup_steps` 内从 `start_lr` 线性预热至 `peak_lr`
+/// 2. 在剩余步内从 `peak_lr` 余弦衰减至 `end_lr`
 ///
 /// ```text
 ///      peak_lr ─────╮
@@ -39,7 +39,7 @@ pub trait LrSchedule {
 ///          0   warmup     total
 /// ```
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_train::schedule::{WarmupCosineSchedule, LrSchedule};
@@ -57,22 +57,22 @@ pub trait LrSchedule {
 /// ```
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct WarmupCosineSchedule {
-    /// Starting learning rate (at step 0).
+    /// 起始学习率（步 0 时）。
     pub start_lr: f64,
-    /// Peak learning rate (at end of warmup).
+    /// 峰值学习率（预热结束时）。
     pub peak_lr: f64,
-    /// Final learning rate (at end of training).
+    /// 最终学习率（训练结束时）。
     pub end_lr: f64,
-    /// Number of warmup steps.
+    /// 预热步数。
     pub warmup_steps: usize,
-    /// Total number of training steps.
+    /// 训练总步数。
     pub total_steps: usize,
 }
 
 impl WarmupCosineSchedule {
-    /// Create a typical JEPA training schedule.
+    /// 创建典型的 JEPA 训练调度。
     ///
-    /// Uses warmup from 0 to peak, then cosine decay to near-zero.
+    /// 使用从 0 到峰值的预热，随后余弦衰减至接近零。
     pub fn new(peak_lr: f64, warmup_steps: usize, total_steps: usize) -> Self {
         Self {
             start_lr: 0.0,
@@ -87,11 +87,11 @@ impl WarmupCosineSchedule {
 impl LrSchedule for WarmupCosineSchedule {
     fn get_lr(&self, step: usize) -> f64 {
         if step < self.warmup_steps {
-            // Linear warmup
+            // 线性预热
             let progress = step as f64 / self.warmup_steps.max(1) as f64;
             self.start_lr + (self.peak_lr - self.start_lr) * progress
         } else {
-            // Cosine decay
+            // 余弦衰减
             let decay_steps = self.total_steps.saturating_sub(self.warmup_steps);
             if decay_steps == 0 {
                 return self.end_lr;
@@ -105,10 +105,10 @@ impl LrSchedule for WarmupCosineSchedule {
     }
 }
 
-/// Constant learning rate (for baselines and testing).
+/// 恒定学习率（用于基线与测试）。
 #[derive(Debug, Clone, Copy)]
 pub struct ConstantSchedule {
-    /// The constant learning rate.
+    /// 恒定学习率的值。
     pub lr: f64,
 }
 
@@ -154,7 +154,7 @@ mod tests {
     fn test_warmup_linear_interpolation() {
         let schedule = WarmupCosineSchedule::new(1e-3, 1000, 10000);
         let lr = schedule.get_lr(500);
-        let expected = 5e-4; // half of peak
+        let expected = 5e-4; // 峰值的一半
         assert!(
             (lr - expected).abs() < 1e-6,
             "lr at warmup midpoint should be ~{expected}, got {lr}"

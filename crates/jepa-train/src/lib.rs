@@ -1,6 +1,6 @@
 //! # jepa-train
 //!
-//! Training loop orchestration for JEPA models.
+//! JEPA 模型的训练循环编排。
 //!
 //! ```text
 //! ┌──────────────────────────────────────────────────────────┐
@@ -16,12 +16,12 @@
 //! └──────────────────────────────────────────────────────────┘
 //! ```
 //!
-//! The trainer computes the forward pass and returns loss terms; the
-//! caller owns the optimizer (burn convention).
+//! 训练器计算前向传播（forward pass）并返回损失项；
+//! 优化器（optimizer）由调用方持有（burn 约定）。
 //!
-//! **Caveat:** [`JepaComponents::forward_step`] masks tokens *after*
-//! encoding. For strict pre-encoder masking, use the modality-specific
-//! helpers in `jepa-vision`
+//! **注意：** [`JepaComponents::forward_step`] 在编码*之后*才对 token 进行掩码。
+//! 若需要严格的编码前掩码（pre-encoder masking），请使用位于 `jepa-vision` 的
+//! 模态专用辅助函数
 //! ([`IJepa::forward_step_strict`](../jepa_vision/image/struct.IJepa.html#method.forward_step_strict),
 //! [`VJepa::forward_step_strict`](../jepa_vision/video/struct.VJepa.html#method.forward_step_strict)).
 

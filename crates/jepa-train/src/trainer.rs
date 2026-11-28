@@ -1,14 +1,14 @@
-//! JEPA training step orchestration.
+//! JEPA 训练步编排。
 //!
-//! [`JepaComponents`] bundles all JEPA components (encoder, predictor,
-//! energy function, regularizer, masking) and exposes
+//! [`JepaComponents`] 打包全部 JEPA 组件（编码器、预测器、
+//! 能量函数、正则化器、掩码）并暴露
 //! [`forward_step`](JepaComponents::forward_step) /
-//! [`try_forward_step`](JepaComponents::try_forward_step) to run the
-//! full forward pass and return decomposed loss terms.
+//! [`try_forward_step`](JepaComponents::try_forward_step)，用于运行
+//! 完整的前向传播并返回分解后的损失项。
 //!
-//! **Post-encoder masking:** because [`Encoder::Input`] is opaque, this
-//! orchestrator filters tokens *after* encoding. For strict pre-encoder
-//! masking, use the modality-specific helpers in `jepa-vision`.
+//! **编码后掩码（Post-encoder masking）：** 由于 [`Encoder::Input`] 是不透明的，
+//! 该编排器在编码*之后*才过滤 token。若需要严格的编码前掩码，
+//! 请使用 `jepa-vision` 中的模态专用辅助函数。
 
 use burn::tensor::{backend::Backend, Tensor, TensorData};
 
@@ -21,38 +21,36 @@ use jepa_core::{Encoder, Predictor};
 
 use crate::schedule::LrSchedule;
 
-/// Output of the JEPA forward pass (before backprop).
+/// JEPA 前向传播的输出（反向传播之前）。
 ///
-/// Contains the decomposed loss terms for the caller to use in
-/// gradient computation and logging.
+/// 包含分解后的损失项，供调用方用于梯度计算与日志记录。
 #[derive(Debug)]
 pub struct JepaForwardOutput<B: Backend> {
-    /// Prediction energy (main loss signal). Shape: `[1]`
+    /// 预测能量（主损失信号）。形状：`[1]`
     pub energy: Energy<B>,
-    /// Collapse prevention regularization loss. Shape: `[1]`
+    /// 防止坍缩的正则化损失。形状：`[1]`
     pub regularization: Tensor<B, 1>,
-    /// Total loss (energy + weighted regularization). Shape: `[1]`
+    /// 总损失（能量 + 加权正则化）。形状：`[1]`
     pub total_loss: Tensor<B, 1>,
-    /// The mask used for this step (for logging/debugging).
+    /// 本步使用的掩码（用于日志记录/调试）。
     pub mask: MaskSpec,
-    /// Predicted target representations.
+    /// 预测的目标表示。
     pub predicted: Representation<B>,
-    /// Actual target representations (from target encoder, detached).
+    /// 实际的目标表示（来自目标编码器，已分离）。
     pub target: Representation<B>,
 }
 
-/// Errors returned by [`JepaComponents::try_forward_step`].
+/// 由 [`JepaComponents::try_forward_step`] 返回的错误。
 #[derive(Debug, thiserror::Error)]
 pub enum JepaForwardError {
     #[error(transparent)]
     InvalidMask(#[from] MaskError),
 }
 
-/// Bundles all JEPA components needed for a training step.
+/// 打包训练步所需的全部 JEPA 组件。
 ///
-/// This struct borrows the model components and configuration needed
-/// to execute a single JEPA forward pass. Using a struct avoids
-/// excessive function parameters.
+/// 该结构借用执行单次 JEPA 前向传播所需的模型组件与配置。
+/// 使用结构体可避免函数参数过多。
 pub struct JepaComponents<'a, B, E, P, EF, CR, M>
 where
     B: Backend,
@@ -62,21 +60,21 @@ where
     CR: CollapseRegularizer<B>,
     M: MaskingStrategy,
 {
-    /// The context encoder (trained via gradient descent).
+    /// 上下文编码器（通过梯度下降训练）。
     pub context_encoder: &'a E,
-    /// The target encoder (updated via EMA, not gradients).
+    /// 目标编码器（通过 EMA 更新，而非梯度）。
     pub target_encoder: &'a E,
-    /// The predictor network.
+    /// 预测器网络。
     pub predictor: &'a P,
-    /// Energy function for measuring prediction quality.
+    /// 用于衡量预测质量的能量函数。
     pub energy_fn: &'a EF,
-    /// Collapse prevention regularizer.
+    /// 坍缩防止正则化器。
     pub regularizer: &'a CR,
-    /// Masking strategy for generating context/target splits.
+    /// 用于生成上下文/目标划分的掩码策略。
     pub masking: &'a M,
-    /// Weight for the regularization loss term.
+    /// 正则化损失项的权重。
     pub reg_weight: f64,
-    /// Marker for backend type.
+    /// 后端类型的标记。
     _backend: std::marker::PhantomData<B>,
 }
 
@@ -89,7 +87,7 @@ where
     CR: CollapseRegularizer<B>,
     M: MaskingStrategy,
 {
-    /// Create a new set of JEPA training components.
+    /// 创建一组新的 JEPA 训练组件。
     pub fn new(
         context_encoder: &'a E,
         target_encoder: &'a E,
@@ -111,32 +109,30 @@ where
         }
     }
 
-    /// Execute a single JEPA training step forward pass.
+    /// 执行单次 JEPA 训练步的前向传播。
     ///
-    /// Orchestrates the full JEPA training pipeline:
-    /// 1. Generate a mask to split input into context/target
-    /// 2. Encode context with the context encoder (gradients flow)
-    /// 3. Encode targets with the target encoder (no gradient update — EMA only)
-    /// 4. Predict target representations from context using the predictor
-    /// 5. Compute energy (prediction loss) between predicted and actual targets
-    /// 6. Compute collapse prevention regularization loss
-    /// 7. Combine into total loss
+    /// 编排完整的 JEPA 训练流水线：
+    /// 1. 生成掩码，将输入划分为上下文/目标
+    /// 2. 用上下文编码器编码上下文（梯度可流过）
+    /// 3. 用目标编码器编码目标（不更新梯度 —— 仅 EMA）
+    /// 4. 使用预测器从上下文预测目标表示
+    /// 5. 计算预测目标与实际目标之间的能量（预测损失）
+    /// 6. 计算坍缩防止正则化损失
+    /// 7. 合并为总损失
     ///
-    /// This helper is an approximation of strict JEPA masking semantics:
-    /// the context encoder still sees the full token sequence before the
-    /// context slice is gathered. Prefer the encoder-specific strict helpers
-    /// when hidden-token isolation matters.
+    /// 该辅助函数是对严格 JEPA 掩码语义的近似：
+    /// 在收集上下文切片之前，上下文编码器仍会看到完整的 token 序列。
+    /// 当隐藏 token 的隔离性很重要时，请优先使用编码器专用的严格辅助函数。
     ///
     /// # Panics
     ///
-    /// Panics if the configured masking strategy produces an invalid mask. Use
-    /// [`JepaComponents::try_forward_step`] when the masking strategy or input
-    /// shape is caller-controlled.
+    /// 若配置的掩码策略产生无效掩码则会 panic。当掩码策略或输入形状
+    /// 由调用方控制时，请使用 [`JepaComponents::try_forward_step`]。
     ///
-    /// The caller is responsible for:
-    /// - Running backward pass on `total_loss`
-    /// - Stepping the optimizer
-    /// - Performing the EMA update of the target encoder
+    /// 调用方负责：
+    /// - 对 `total_loss` 运行反向传播
+    /// - 推进优化器
+    /// - 执行目标编码器的 EMA 更新
     pub fn forward_step(
         &self,
         input: &E::Input,
@@ -149,31 +145,30 @@ where
         )
     }
 
-    /// Execute a single JEPA training step with typed mask validation.
+    /// 执行单次 JEPA 训练步，并对掩码进行类型化校验。
     pub fn try_forward_step(
         &self,
         input: &E::Input,
         input_shape: &InputShape,
         rng: &mut impl rand::Rng,
     ) -> Result<JepaForwardOutput<B>, JepaForwardError> {
-        // 1. Generate and validate mask
+        // 1. 生成并校验掩码
         let mask = self.masking.generate_mask(input_shape, rng);
         mask.validate()?;
 
-        // 2. Encode full input with context encoder (gradients flow).
-        //    The generic encoder trait doesn't let the trainer remove masked tokens
-        //    before encoder attention runs, so this orchestration layer filters
-        //    tokens immediately after encoding. Encoder-specific training code
-        //    should prefer pre-encoder masking when strict JEPA semantics matter.
+        // 2. 用上下文编码器编码完整输入（梯度可流过）。
+        //    通用编码器 trait 不允许训练器在编码器注意力运行前移除被掩码的
+        //    token，因此该编排层在编码后立即过滤 token。当严格 JEPA 语义
+        //    很重要时，编码器专用的训练代码应优先采用编码前掩码。
         let context_repr = self.context_encoder.encode(input);
         let context_slice = context_repr.gather(&mask.context_indices);
 
-        // 3. Encode full input with target encoder (no gradient update).
-        //    Gradient detachment is the caller's responsibility via burn's autodiff.
+        // 3. 用目标编码器编码完整输入（不更新梯度）。
+        //    梯度分离（detach）由调用方通过 burn 的自动微分负责。
         let target_repr = self.target_encoder.encode(input);
         let target_slice = target_repr.gather(&mask.target_indices);
 
-        // 4. Predict target representations from context
+        // 4. 根据上下文预测目标表示
         let batch = context_slice.batch_size();
         let num_targets = mask.target_indices.len();
         let device = context_slice.embeddings.device();
@@ -183,11 +178,11 @@ where
             .predictor
             .predict(&context_slice, &target_positions, None);
 
-        // 5. Compute energy (prediction loss)
+        // 5. 计算能量（预测损失）
         let energy = self.energy_fn.compute(&predicted, &target_slice);
 
-        // 6. Compute collapse prevention regularization
-        //    Flatten to [batch * seq_len, embed_dim] for VICReg
+        // 6. 计算坍缩防止正则化
+        //    为 VICReg 展平为 [batch * seq_len, embed_dim]
         let embed_dim = target_slice.embed_dim();
         let pred_flat = predicted
             .embeddings
@@ -199,7 +194,7 @@ where
             .reshape([batch * num_targets, embed_dim]);
         let regularization = self.regularizer.loss(&pred_flat, &target_flat);
 
-        // 7. Combine losses
+        // 7. 合并损失
         let total_loss = energy.value.clone() + regularization.clone() * self.reg_weight;
 
         Ok(JepaForwardOutput {
@@ -213,28 +208,28 @@ where
     }
 }
 
-/// Metadata for a completed training step (after optimizer step + EMA update).
+/// 已完成训练步的元数据（在优化器步进 + EMA 更新之后）。
 #[derive(Debug, Clone)]
 pub struct StepReport {
-    /// Training step number.
+    /// 训练步编号。
     pub step: usize,
-    /// Energy (prediction loss) value.
+    /// 能量（预测损失）值。
     pub energy: f64,
-    /// Regularization loss value.
+    /// 正则化损失值。
     pub regularization: f64,
-    /// Total loss value.
+    /// 总损失值。
     pub total_loss: f64,
-    /// Learning rate used for this step.
+    /// 本步使用的学习率。
     pub learning_rate: f64,
-    /// EMA momentum used for this step.
+    /// 本步使用的 EMA 动量。
     pub ema_momentum: f64,
-    /// Mask ratio (fraction of tokens masked as targets).
+    /// 掩码比例（作为目标被掩码的 token 占比）。
     pub mask_ratio: f64,
 }
 
-/// Compute the learning rate and EMA momentum for a given step.
+/// 计算给定步的学习率与 EMA 动量。
 ///
-/// Convenience function for the training loop to query schedule values.
+/// 供训练循环查询调度值的便捷函数。
 pub fn schedule_values(lr_schedule: &dyn LrSchedule, ema: &Ema, step: usize) -> (f64, f64) {
     (lr_schedule.get_lr(step), ema.get_momentum(step))
 }
@@ -270,7 +265,7 @@ mod tests {
         burn_ndarray::NdArrayDevice::Cpu
     }
 
-    /// Trivial encoder for testing the training step.
+    /// 用于测试训练步的简单编码器。
     struct TestEncoder {
         embed_dim: usize,
     }
@@ -292,7 +287,7 @@ mod tests {
         }
     }
 
-    /// Trivial predictor for testing.
+    /// 用于测试的简单预测器。
     struct TestPredictor {
         embed_dim: usize,
     }
@@ -390,28 +385,28 @@ mod tests {
         let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(42);
         let output = components.forward_step(&input, &input_shape, &mut rng);
 
-        // Energy should be finite
+        // 能量应为有限值
         let energy_val: f32 = output.energy.value.into_scalar().elem();
         assert!(
             energy_val.is_finite(),
             "energy should be finite: {energy_val}"
         );
 
-        // Regularization should be finite
+        // 正则化应为有限值
         let reg_val: f32 = output.regularization.into_scalar().elem();
         assert!(
             reg_val.is_finite(),
             "regularization should be finite: {reg_val}"
         );
 
-        // Total loss should be finite
+        // 总损失应为有限值
         let total_val: f32 = output.total_loss.into_scalar().elem();
         assert!(
             total_val.is_finite(),
             "total loss should be finite: {total_val}"
         );
 
-        // Mask should be valid
+        // 掩码应有效
         assert!(output.mask.validate().is_ok());
     }
 
@@ -630,7 +625,7 @@ mod tests {
         let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(7);
         let output = components.forward_step(&input, &input_shape, &mut rng);
 
-        // Total loss should equal energy when reg_weight is 0
+        // 当 reg_weight 为 0 时，总损失应等于能量
         let energy_val: f32 = output.energy.value.into_scalar().elem();
         let total_val: f32 = output.total_loss.into_scalar().elem();
         assert!(

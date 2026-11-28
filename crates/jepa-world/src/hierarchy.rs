@@ -1,7 +1,6 @@
-//! Hierarchical JEPA (H-JEPA) for multi-scale prediction.
+//! 用于多尺度预测的分层（hierarchical）JEPA（H-JEPA）。
 //!
-//! H-JEPA stacks multiple JEPA levels, each operating at a different
-//! temporal and spatial abstraction scale:
+//! H-JEPA 堆叠多个 JEPA 层级，每层在不同的时间和空间抽象尺度上运行：
 //!
 //! ```text
 //! Level 2 (coarsest) ─── stride 24 ──── long-horizon plans
@@ -9,36 +8,34 @@
 //! Level 0 (finest)    ─── stride 2  ──── short-horizon, detailed
 //! ```
 //!
-//! Higher levels predict over longer time horizons with coarser spatial
-//! resolution. The effective temporal stride at level *k* is the product
-//! of all strides up to and including level *k*.
+//! 更高层级以更粗的空间分辨率在更长的时间范围上预测。第 *k* 层的
+//! 有效时间步长是所有截至并包含第 *k* 层步长的乘积。
 
 use burn::tensor::backend::Backend;
 
 use jepa_core::types::Representation;
 use jepa_core::{Encoder, Predictor};
 
-/// A single level in the H-JEPA hierarchy.
+/// H-JEPA 层级中的单个层级。
 ///
-/// Each level has its own encoder and predictor, and operates at
-/// a specific temporal stride and spatial resolution.
+/// 每个层级拥有自己的编码器（encoder）和预测器，并在特定的时间步长和
+/// 空间分辨率上运行。
 pub struct JepaLevel<B: Backend> {
-    /// Encoder for this level.
+    /// 本层的编码器。
     pub encoder: Box<dyn Encoder<B, Input = Representation<B>>>,
-    /// Predictor for this level.
+    /// 本层的预测器。
     pub predictor: Box<dyn Predictor<B>>,
-    /// Temporal abstraction factor.
-    /// How many lower-level steps correspond to one step at this level.
+    /// 时间抽象因子。
+    /// 本层的一个步对应多少个低层步。
     pub temporal_stride: usize,
 }
 
-/// Hierarchical JEPA with multiple abstraction levels.
+/// 具有多个抽象层级的分层 JEPA。
 ///
-/// Processes representations through a stack of JEPA levels,
-/// where each level operates at progressively coarser temporal
-/// and spatial scales.
+/// 通过一叠 JEPA 层级处理表示，每个层级在逐渐变粗的时间和
+/// 空间尺度上运行。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_world::hierarchy::HierarchicalJepa;
@@ -51,30 +48,30 @@ pub struct JepaLevel<B: Backend> {
 /// assert_eq!(hjepa.num_levels(), 0);
 /// ```
 pub struct HierarchicalJepa<B: Backend> {
-    /// Stack of JEPA levels, from finest (index 0) to coarsest.
+    /// JEPA 层级栈，从最细（索引 0）到最粗。
     pub levels: Vec<JepaLevel<B>>,
 }
 
 impl<B: Backend> HierarchicalJepa<B> {
-    /// Create a new hierarchical JEPA with the given levels.
+    /// 使用给定层级创建新的分层 JEPA。
     pub fn new(levels: Vec<JepaLevel<B>>) -> Self {
         Self { levels }
     }
 
-    /// Get the number of hierarchy levels.
+    /// 获取层级数量。
     pub fn num_levels(&self) -> usize {
         self.levels.len()
     }
 
-    /// Encode input through all levels of the hierarchy.
+    /// 通过层级的所有层编码输入。
     ///
-    /// Returns representations at each level, from finest to coarsest.
+    /// 返回每一层的表示，从最细到最粗。
     ///
-    /// # Arguments
-    /// * `input` - Input representation (typically from a base encoder)
+    /// # 参数
+    /// * `input` - 输入表示（通常来自基础编码器）
     ///
-    /// # Returns
-    /// Vector of representations, one per level
+    /// # 返回
+    /// 表示向量，每个层级一个
     pub fn encode_all_levels(&self, input: &Representation<B>) -> Vec<Representation<B>> {
         let mut representations = Vec::with_capacity(self.levels.len());
         let mut current = input.clone();
@@ -88,24 +85,22 @@ impl<B: Backend> HierarchicalJepa<B> {
         representations
     }
 
-    /// Get the temporal stride at a specific level.
+    /// 获取特定层级的时间步长。
     ///
-    /// The effective stride is the product of all strides up to
-    /// and including the given level.
+    /// 有效步长是所有截至并包含给定层级步长的乘积。
     ///
-    /// # Panics
+    /// # Panics（恐慌）
     ///
-    /// Panics if `level_idx >= self.num_levels()`. Use
-    /// [`try_effective_stride`](Self::try_effective_stride) when the index
-    /// comes from caller-controlled input.
+    /// 若 `level_idx >= self.num_levels()` 则会恐慌。当索引来自
+    /// 调用者控制的输入时，请使用
+    /// [`try_effective_stride`](Self::try_effective_stride)。
     pub fn effective_stride(&self, level_idx: usize) -> usize {
         self.try_effective_stride(level_idx).unwrap_or_else(|e| {
             panic!("{e}");
         })
     }
 
-    /// Get the temporal stride at a specific level, returning an error
-    /// if the index is out of bounds.
+    /// 获取特定层级的时间步长，若索引越界则返回错误。
     pub fn try_effective_stride(&self, level_idx: usize) -> Result<usize, HierarchyError> {
         if level_idx >= self.levels.len() {
             return Err(HierarchyError::LevelOutOfBounds {
@@ -120,7 +115,7 @@ impl<B: Backend> HierarchicalJepa<B> {
     }
 }
 
-/// Errors from hierarchy operations.
+/// 层级操作产生的错误。
 #[derive(Debug, thiserror::Error)]
 pub enum HierarchyError {
     #[error("level index {index} out of bounds for hierarchy with {num_levels} levels")]
@@ -139,7 +134,7 @@ mod tests {
         burn_ndarray::NdArrayDevice::Cpu
     }
 
-    /// Identity encoder for testing hierarchy.
+    /// 用于测试层级的恒等编码器。
     struct IdentityHierarchyEncoder {
         dim: usize,
     }
@@ -156,7 +151,7 @@ mod tests {
         }
     }
 
-    /// Zero predictor for testing hierarchy.
+    /// 用于测试层级的零预测器。
     struct ZeroPredictorH {
         embed_dim: usize,
     }
@@ -201,7 +196,7 @@ mod tests {
 
         assert_eq!(reprs.len(), 2);
         assert_eq!(reprs[0].seq_len(), 8);
-        assert_eq!(reprs[1].seq_len(), 8); // identity encoder preserves shape
+        assert_eq!(reprs[1].seq_len(), 8); // 恒等编码器保持形状
     }
 
     #[test]

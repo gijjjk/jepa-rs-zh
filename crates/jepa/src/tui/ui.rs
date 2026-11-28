@@ -12,7 +12,7 @@ use super::app::{App, InferenceState, Tab, TrainingState};
 use crate::demo::{DemoId, InferenceDemoId};
 use crate::fmt_utils::format_params;
 
-// Color palette — Catppuccin Mocha
+// 调色板 — Catppuccin Mocha
 const LAVENDER: Color = Color::Rgb(180, 190, 254);
 const MAUVE: Color = Color::Rgb(203, 166, 247);
 const PINK: Color = Color::Rgb(245, 194, 231);
@@ -32,17 +32,17 @@ const OVERLAY: Color = Color::Rgb(108, 112, 134);
 pub fn draw(f: &mut Frame, app: &App) {
     let size = f.area();
 
-    // Background
+    // 背景
     f.render_widget(Block::default().style(Style::default().bg(BASE)), size);
 
-    // Main layout: header, tabs, content, footer
+    // 主布局：页眉、标签页、内容、页脚
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(5), // Header/banner
-            Constraint::Length(3), // Tabs
-            Constraint::Min(10),   // Content
-            Constraint::Length(1), // Footer
+            Constraint::Length(5), // 页眉/横幅
+            Constraint::Length(3), // 标签页
+            Constraint::Min(10),   // 内容
+            Constraint::Length(1), // 页脚
         ])
         .split(size);
 
@@ -51,7 +51,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     draw_content(f, main_chunks[2], app);
     draw_footer(f, main_chunks[3], app);
 
-    // Help overlay
+    // 帮助浮层
     if app.show_help {
         draw_help_overlay(f, size);
     }
@@ -156,19 +156,19 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(footer, area);
 }
 
-// ── Dashboard ────────────────────────────────────────────────────────
+// ── 仪表盘 ────────────────────────────────────────────────────────
 
 fn draw_dashboard(f: &mut Frame, area: Rect, app: &App) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(8), // Status cards
-            Constraint::Min(8),    // Activity sparkline + info
+            Constraint::Length(8), // 状态卡片
+            Constraint::Min(8),    // 活动迷你折线图 + 信息
         ])
         .margin(1)
         .split(area);
 
-    // Status cards row
+    // 状态卡片行
     let card_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
@@ -241,13 +241,13 @@ fn draw_dashboard(f: &mut Frame, area: Rect, app: &App) {
         "CPU • WGPU ready",
     );
 
-    // Bottom section: sparkline + info
+    // 底部区域：迷你折线图 + 信息
     let bottom = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
         .split(chunks[1]);
 
-    // Activity sparkline
+    // 活动迷你折线图
     let sparkline = Sparkline::default()
         .block(
             Block::default()
@@ -265,7 +265,7 @@ fn draw_dashboard(f: &mut Frame, area: Rect, app: &App) {
 
     f.render_widget(sparkline, bottom[0]);
 
-    // Architecture overview
+    // 架构概览
     let arch_lines = vec![
         Line::from(""),
         Line::from(vec![
@@ -346,7 +346,7 @@ fn draw_status_card(f: &mut Frame, area: Rect, title: &str, value: &str, color: 
     f.render_widget(content, inner);
 }
 
-// ── Models ───────────────────────────────────────────────────────────
+// ── 模型 ───────────────────────────────────────────────────────────
 
 fn draw_models(f: &mut Frame, area: Rect, app: &App) {
     let chunks = Layout::default()
@@ -357,7 +357,7 @@ fn draw_models(f: &mut Frame, area: Rect, app: &App) {
 
     let models = jepa_compat::registry::list_models();
 
-    // Model list
+    // 模型列表
     let items: Vec<ListItem> = models
         .iter()
         .enumerate()
@@ -393,7 +393,7 @@ fn draw_models(f: &mut Frame, area: Rect, app: &App) {
 
     f.render_widget(model_list, chunks[0]);
 
-    // Model details
+    // 模型详情
     if let Some(selected) = models.get(app.model_list_index) {
         let param_str = format_params(selected.num_params as usize);
         let details = vec![
@@ -427,7 +427,7 @@ fn draw_models(f: &mut Frame, area: Rect, app: &App) {
             ]),
             Line::from(""),
             Line::from(""),
-            // Parameter bar chart (visual)
+            // 参数条形图（可视化）
             Line::from(vec![
                 Span::styled("  Scale  ", Style::default().fg(OVERLAY)),
                 Span::styled(
@@ -453,7 +453,7 @@ fn draw_models(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn param_bar(count: usize) -> String {
-    // Scale: max ~ 1B params
+    // 刻度：最大约 1B 参数
     let max = 1_000_000_000_f64;
     let ratio = (count as f64 / max).min(1.0);
     let bar_width = 30;
@@ -462,15 +462,15 @@ fn param_bar(count: usize) -> String {
     format!("{}{}", "█".repeat(filled), "░".repeat(empty),)
 }
 
-// ── Training ─────────────────────────────────────────────────────────
+// ── 训练 ─────────────────────────────────────────────────────────────
 
 fn draw_training(f: &mut Frame, area: Rect, app: &App) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(7),  // Hero
-            Constraint::Min(16),    // Demo body
-            Constraint::Length(10), // Execution log
+            Constraint::Length(7),  // 顶部信息区
+            Constraint::Min(16),    // 演示主体
+            Constraint::Length(10), // 执行日志
         ])
         .margin(1)
         .split(area);
@@ -802,15 +802,15 @@ fn draw_training_log(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(panel, area);
 }
 
-// ── Inference ────────────────────────────────────────────────────────
+// ── 推理 ─────────────────────────────────────────────────────────────
 
 fn draw_inference(f: &mut Frame, area: Rect, app: &App) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(7),  // Hero
-            Constraint::Min(16),    // Demo body
-            Constraint::Length(10), // Execution log
+            Constraint::Length(7),  // 顶部信息区
+            Constraint::Min(16),    // 演示主体
+            Constraint::Length(10), // 执行日志
         ])
         .margin(1)
         .split(area);
@@ -1266,14 +1266,14 @@ fn draw_metric_chart(f: &mut Frame, area: Rect, title: &str, data: &[f64], color
     f.render_widget(chart, area);
 }
 
-// ── Checkpoint ───────────────────────────────────────────────────────
+// ── 检查点 ───────────────────────────────────────────────────────────
 
 fn draw_checkpoint(f: &mut Frame, area: Rect, _app: &App) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(10), // Info
-            Constraint::Min(6),     // Formats
+            Constraint::Length(10), // 信息
+            Constraint::Min(6),     // 格式
         ])
         .margin(1)
         .split(area);
@@ -1325,7 +1325,7 @@ fn draw_checkpoint(f: &mut Frame, area: Rect, _app: &App) {
 
     f.render_widget(info, chunks[0]);
 
-    // Key mappings info
+    // 键映射信息
     let keymap_lines = vec![
         Line::from(""),
         Line::from(vec![Span::styled(
@@ -1381,7 +1381,7 @@ fn draw_checkpoint(f: &mut Frame, area: Rect, _app: &App) {
     f.render_widget(keymap_panel, chunks[1]);
 }
 
-// ── About ────────────────────────────────────────────────────────────
+// ── 关于 ─────────────────────────────────────────────────────────────
 
 fn draw_about(f: &mut Frame, area: Rect, _app: &App) {
     let content = vec![
@@ -1549,7 +1549,7 @@ fn draw_about(f: &mut Frame, area: Rect, _app: &App) {
     f.render_widget(about, area);
 }
 
-// ── Help Overlay ─────────────────────────────────────────────────────
+// ── 帮助浮层 ─────────────────────────────────────────────────────────
 
 fn draw_help_overlay(f: &mut Frame, area: Rect) {
     let overlay_width = 50;

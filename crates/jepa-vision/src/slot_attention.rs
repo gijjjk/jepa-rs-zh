@@ -1,8 +1,8 @@
-//! Slot Attention for object-centric representation learning.
+//! 用于以对象为中心表示学习的槽位注意力（Slot Attention）。
 //!
-//! Implements the Slot Attention mechanism (Locatello et al., 2020) and
-//! composes it with a frozen ViT backbone to form the [`SlotEncoder`] used
-//! in C-JEPA (Nam et al., 2025).
+//! 实现槽位注意力（Slot Attention）机制（Locatello et al., 2020），
+//! 并将其与冻结的 ViT 主干组合，构成 C-JEPA（Nam et al., 2025）中
+//! 使用的 [`SlotEncoder`]。
 //!
 //! ```text
 //! [B, C, H, W] ──► Frozen ViT ──► [B, S, D_enc]
@@ -17,7 +17,7 @@
 //!                               [B, N_slots, D_slot]
 //! ```
 //!
-//! References:
+//! 参考文献：
 //! - Locatello et al. (2020). *Object-Centric Learning with Slot Attention*. NeurIPS.
 //! - Zadaianchuk et al. (2023). *VideoSAUR*. NeurIPS.
 //! - Nam et al. (2025). *Causal-JEPA*. arXiv:2602.11389.
@@ -33,20 +33,20 @@ use jepa_core::Encoder;
 use crate::vit::{VitConfig, VitEncoder};
 
 // ---------------------------------------------------------------------------
-// GRU Cell (manual implementation — burn may not expose nn::GruCell)
+// GRU 单元（手动实现——burn 可能未暴露 nn::GruCell）
 // ---------------------------------------------------------------------------
 
-/// Configuration for a GRU cell.
+/// GRU 单元的配置。
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GruCellConfig {
-    /// Input dimension.
+    /// 输入维度。
     pub input_dim: usize,
-    /// Hidden state dimension.
+    /// 隐藏状态维度。
     pub hidden_dim: usize,
 }
 
 impl GruCellConfig {
-    /// Initialize a [`GruCell`] module.
+    /// 初始化 [`GruCell`] 模块。
     pub fn init<B: Backend>(&self, device: &B::Device) -> GruCell<B> {
         GruCell {
             input_gates: LinearConfig::new(self.input_dim, 3 * self.hidden_dim).init(device),
@@ -56,7 +56,7 @@ impl GruCellConfig {
     }
 }
 
-/// GRU cell with manual gate equations.
+/// 手写门控方程的 GRU 单元。
 ///
 /// ```text
 /// z = σ(W_iz · x + W_hz · h)          # update gate
@@ -66,16 +66,16 @@ impl GruCellConfig {
 /// ```
 #[derive(Module, Debug)]
 pub struct GruCell<B: Backend> {
-    /// Combined input projections for update, reset, and new gates.
+    /// 用于更新门、重置门和新门的合并输入投影。
     input_gates: Linear<B>,
-    /// Combined hidden projections for update, reset, and new gates.
+    /// 用于更新门、重置门和新门的合并隐藏投影。
     hidden_gates: Linear<B>,
-    /// Hidden state dimension.
+    /// 隐藏状态维度。
     hidden_dim: usize,
 }
 
 impl<B: Backend> GruCell<B> {
-    /// Forward pass: `input` `[B, N, D_in]`, `hidden` `[B, N, D_h]` → `[B, N, D_h]`.
+    /// 前向传播：`input` `[B, N, D_in]`、`hidden` `[B, N, D_h]` → `[B, N, D_h]`。
     pub fn forward(&self, input: Tensor<B, 3>, hidden: Tensor<B, 3>) -> Tensor<B, 3> {
         let [batch, n, _] = input.dims();
         let d = self.hidden_dim;
@@ -101,12 +101,12 @@ impl<B: Backend> GruCell<B> {
 }
 
 // ---------------------------------------------------------------------------
-// Slot Attention
+// 槽位注意力
 // ---------------------------------------------------------------------------
 
-/// Configuration for the [`SlotAttention`] module.
+/// [`SlotAttention`] 模块的配置。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_vision::slot_attention::SlotAttentionConfig;
@@ -120,20 +120,20 @@ impl<B: Backend> GruCell<B> {
 /// ```
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SlotAttentionConfig {
-    /// Input feature dimension (from backbone).
+    /// 输入特征维度（来自主干）。
     pub input_dim: usize,
-    /// Slot embedding dimension.
+    /// 槽位嵌入维度。
     pub slot_dim: usize,
-    /// Number of object slots.
+    /// 对象槽位数量。
     pub num_slots: usize,
-    /// Number of iterative refinement steps.
+    /// 迭代精炼步数。
     pub num_iterations: usize,
-    /// Hidden dimension in the post-attention MLP.
+    /// 注意力后 MLP 的隐藏维度。
     pub mlp_hidden_dim: usize,
 }
 
 impl SlotAttentionConfig {
-    /// Minimal config for unit tests.
+    /// 用于单元测试的最小配置。
     pub fn tiny_test() -> Self {
         Self {
             input_dim: 32,
@@ -144,7 +144,7 @@ impl SlotAttentionConfig {
         }
     }
 
-    /// C-JEPA reference config (VideoSAUR on DINOv2 ViT-S/14).
+    /// C-JEPA 参考配置（DINOv2 ViT-S/14 上的 VideoSAUR）。
     pub fn cjepa_reference() -> Self {
         Self {
             input_dim: 384,
@@ -155,7 +155,7 @@ impl SlotAttentionConfig {
         }
     }
 
-    /// Initialize a [`SlotAttention`] module.
+    /// 初始化 [`SlotAttention`] 模块。
     pub fn init<B: Backend>(&self, device: &B::Device) -> SlotAttention<B> {
         let k_proj = LinearConfig::new(self.input_dim, self.slot_dim)
             .with_bias(false)
@@ -179,7 +179,7 @@ impl SlotAttentionConfig {
         let mlp_fc1 = LinearConfig::new(self.slot_dim, self.mlp_hidden_dim).init(device);
         let mlp_fc2 = LinearConfig::new(self.mlp_hidden_dim, self.slot_dim).init(device);
 
-        // Learnable slot initialization parameters
+        // 可学习的槽位初始化参数
         let slot_mu = Tensor::random(
             [self.num_slots, self.slot_dim],
             burn::tensor::Distribution::Normal(0.0, 0.02),
@@ -206,11 +206,10 @@ impl SlotAttentionConfig {
     }
 }
 
-/// Slot Attention module (Locatello et al., 2020).
+/// 槽位注意力模块（Locatello et al., 2020）。
 ///
-/// Iteratively refines a fixed set of slot vectors by competing for
-/// input features via softmax-normalised attention. Each slot learns
-/// to bind to a distinct object or visual entity.
+/// 通过 softmax 归一化的注意力让固定数量的槽位向量竞争输入特征，
+/// 从而迭代精炼这些槽位。每个槽位学会绑定到一个不同的对象或视觉实体。
 ///
 /// ```text
 /// for t in 1..=T:
@@ -229,9 +228,9 @@ pub struct SlotAttention<B: Backend> {
     mlp_norm: LayerNorm<B>,
     mlp_fc1: Linear<B>,
     mlp_fc2: Linear<B>,
-    /// Learnable slot mean. Shape: `[num_slots, slot_dim]`.
+    /// 可学习的槽位均值。形状：`[num_slots, slot_dim]`。
     slot_mu: Tensor<B, 2>,
-    /// Learnable slot log-sigma. Shape: `[num_slots, slot_dim]`.
+    /// 可学习的槽位对数标准差（log-sigma）。形状：`[num_slots, slot_dim]`。
     slot_log_sigma: Tensor<B, 2>,
     num_slots: usize,
     slot_dim: usize,
@@ -239,35 +238,35 @@ pub struct SlotAttention<B: Backend> {
 }
 
 impl<B: Backend> SlotAttention<B> {
-    /// Number of object slots.
+    /// 对象槽位数量。
     pub fn num_slots(&self) -> usize {
         self.num_slots
     }
 
-    /// Slot embedding dimension.
+    /// 槽位嵌入维度。
     pub fn slot_dim(&self) -> usize {
         self.slot_dim
     }
 
-    /// Run slot attention on input features.
+    /// 对输入特征运行槽位注意力。
     ///
-    /// # Arguments
-    /// * `features` - Input features from backbone. Shape: `[B, N_inputs, input_dim]`
+    /// # 参数
+    /// * `features` - 来自主干的输入特征。形状：`[B, N_inputs, input_dim]`
     ///
-    /// # Returns
-    /// Object slots. Shape: `[B, num_slots, slot_dim]`
+    /// # 返回
+    /// 对象槽位。形状：`[B, num_slots, slot_dim]`
     pub fn forward(&self, features: Tensor<B, 3>) -> Tensor<B, 3> {
         let [batch, _, _] = features.dims();
         let device = features.device();
 
-        // Normalize inputs
+        // 归一化输入
         let inputs = self.input_norm.forward(features);
 
-        // Project inputs to key/value space
+        // 将输入投影到 key/value 空间
         let k = self.k_proj.forward(inputs.clone()); // [B, N_inputs, slot_dim]
         let v = self.v_proj.forward(inputs); // [B, N_inputs, slot_dim]
 
-        // Initialize slots from learnable parameters + stochastic noise
+        // 由可学习参数 + 随机噪声初始化槽位
         let mu =
             self.slot_mu
                 .clone()
@@ -287,29 +286,29 @@ impl<B: Backend> SlotAttention<B> {
 
         let scale = (self.slot_dim as f64).sqrt();
 
-        // Iterative refinement
+        // 迭代精炼
         for _ in 0..self.iterations {
             let slots_prev = slots.clone();
             let slots_normed = self.slot_norm.forward(slots_prev.clone());
 
-            // Query from slots
+            // 从槽位生成 query
             let q = self.q_proj.forward(slots_normed); // [B, N_slots, slot_dim]
 
-            // Attention: softmax over slots for each input position
+            // 注意力：对每个输入位置在槽位维度上做 softmax
             // attn_logits: [B, N_inputs, N_slots] = K · Q^T / √d
             let attn_logits = k.clone().matmul(q.transpose()) / scale;
             let attn = burn::tensor::activation::softmax(attn_logits, 2); // [B, N_inputs, N_slots]
 
-            // Weighted mean aggregation
+            // 加权均值聚合
             // attn^T · V: [B, N_slots, N_inputs] · [B, N_inputs, slot_dim] = [B, N_slots, slot_dim]
             let attn_t = attn.transpose(); // [B, N_slots, N_inputs]
             let attn_sum = attn_t.clone().sum_dim(2).clamp_min(1e-8); // [B, N_slots, 1]
             let updates = attn_t.matmul(v.clone()) / attn_sum; // [B, N_slots, slot_dim]
 
-            // GRU update
+            // GRU 更新
             slots = self.gru.forward(updates, slots_prev);
 
-            // Residual MLP
+            // 残差 MLP
             let mlp_in = self.mlp_norm.forward(slots.clone());
             let mlp_out = self
                 .mlp_fc2
@@ -322,15 +321,15 @@ impl<B: Backend> SlotAttention<B> {
 }
 
 // ---------------------------------------------------------------------------
-// Slot Encoder (frozen backbone + slot attention)
+// 槽位编码器（冻结主干 + 槽位注意力）
 // ---------------------------------------------------------------------------
 
-/// Configuration for the [`SlotEncoder`].
+/// [`SlotEncoder`] 的配置。
 ///
-/// Composes a (potentially frozen) ViT backbone with Slot Attention
-/// to produce object-centric representations from images.
+/// 将（可能冻结的）ViT 主干与槽位注意力组合，从图像生成
+/// 以对象为中心的表示。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_vision::slot_attention::SlotEncoderConfig;
@@ -347,14 +346,14 @@ impl<B: Backend> SlotAttention<B> {
 /// ```
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SlotEncoderConfig {
-    /// ViT backbone configuration.
+    /// ViT 主干配置。
     pub backbone: VitConfig,
-    /// Slot attention configuration.
+    /// 槽位注意力配置。
     pub slot_attention: SlotAttentionConfig,
 }
 
 impl SlotEncoderConfig {
-    /// Minimal configuration for unit tests.
+    /// 用于单元测试的最小配置。
     pub fn tiny_test() -> Self {
         let backbone = VitConfig::tiny_test();
         let backbone_dim = backbone.embed_dim;
@@ -370,12 +369,12 @@ impl SlotEncoderConfig {
         }
     }
 
-    /// Initialize a [`SlotEncoder`] module.
+    /// 初始化 [`SlotEncoder`] 模块。
     pub fn init<B: Backend>(&self, device: &B::Device) -> SlotEncoder<B> {
         let backbone = self.backbone.init(device);
         let slot_attention = self.slot_attention.init(device);
 
-        // Optional projection if backbone dim != slot attention input dim
+        // 若主干维度 != 槽位注意力输入维度，则可选投影
         let input_proj = if self.backbone.embed_dim != self.slot_attention.input_dim {
             Some(
                 LinearConfig::new(self.backbone.embed_dim, self.slot_attention.input_dim)
@@ -394,9 +393,9 @@ impl SlotEncoderConfig {
     }
 }
 
-/// Slot Encoder: frozen ViT backbone + Slot Attention.
+/// 槽位编码器：冻结的 ViT 主干 + 槽位注意力。
 ///
-/// Encodes images into object-centric slot representations:
+/// 将图像编码为以对象为中心的槽位表示：
 ///
 /// ```text
 /// Image [B, C, H, W]
@@ -405,50 +404,49 @@ impl SlotEncoderConfig {
 ///   → Slot Attention → object slots [B, N_slots, D_slot]
 /// ```
 ///
-/// In C-JEPA, the backbone is frozen (no gradients) and only the
-/// slot attention parameters are trained.
+/// 在 C-JEPA 中，主干被冻结（无梯度），仅训练槽位注意力参数。
 #[derive(Module, Debug)]
 pub struct SlotEncoder<B: Backend> {
-    /// ViT backbone (typically frozen).
+    /// ViT 主干（通常冻结）。
     backbone: VitEncoder<B>,
-    /// Slot attention module.
+    /// 槽位注意力模块。
     slot_attention: SlotAttention<B>,
-    /// Optional projection from backbone dim to slot attention input dim.
+    /// 从主干维度到槽位注意力输入维度的可选投影。
     input_proj: Option<Linear<B>>,
-    /// Output slot dimension.
+    /// 输出槽位维度。
     slot_dim: usize,
 }
 
 impl<B: Backend> SlotEncoder<B> {
-    /// Forward pass: image → object slots.
+    /// 前向传播：图像 → 对象槽位。
     ///
-    /// # Arguments
-    /// * `images` - Input images. Shape: `[B, C, H, W]`
+    /// # 参数
+    /// * `images` - 输入图像。形状：`[B, C, H, W]`
     ///
-    /// # Returns
-    /// Object-centric slot representations as a [`Representation`].
-    /// Shape: `[B, num_slots, slot_dim]`
+    /// # 返回
+    /// 以对象为中心的槽位表示，类型为 [`Representation`]。
+    /// 形状：`[B, num_slots, slot_dim]`
     pub fn forward(&self, images: &Tensor<B, 4>) -> Representation<B> {
-        // Encode patches with backbone
+        // 使用主干编码图块
         let patch_features = self.backbone.forward(images);
         let mut features = patch_features.embeddings;
 
-        // Optional projection
+        // 可选投影
         if let Some(proj) = &self.input_proj {
             features = proj.forward(features);
         }
 
-        // Apply slot attention
+        // 应用槽位注意力
         let slots = self.slot_attention.forward(features);
         Representation::new(slots)
     }
 
-    /// Get the output slot dimension.
+    /// 获取输出槽位维度。
     pub fn slot_dim(&self) -> usize {
         self.slot_dim
     }
 
-    /// Get the number of slots.
+    /// 获取槽位数量。
     pub fn num_slots(&self) -> usize {
         self.slot_attention.num_slots()
     }
@@ -467,7 +465,7 @@ impl<B: Backend> Encoder<B> for SlotEncoder<B> {
 }
 
 // ---------------------------------------------------------------------------
-// Tests
+// 测试
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -482,7 +480,7 @@ mod tests {
         burn_ndarray::NdArrayDevice::Cpu
     }
 
-    // --- GruCell tests ---
+    // --- GruCell 测试 ---
 
     #[test]
     fn test_gru_cell_output_shape() {
@@ -533,7 +531,7 @@ mod tests {
         assert!(diff < 1e-6, "GRU should be deterministic: diff={diff}");
     }
 
-    // --- SlotAttention tests ---
+    // --- SlotAttention 测试 ---
 
     #[test]
     fn test_slot_attention_output_shape() {
@@ -599,7 +597,7 @@ mod tests {
         );
     }
 
-    // --- SlotEncoder tests ---
+    // --- SlotEncoder 测试 ---
 
     #[test]
     fn test_slot_encoder_output_shape() {
@@ -655,11 +653,11 @@ mod tests {
 
     #[test]
     fn test_slot_encoder_with_projection() {
-        // Backbone dim (32) != slot attention input_dim (16) — triggers projection
+        // 主干维度（32）!= 槽位注意力 input_dim（16）——触发投影
         let config = SlotEncoderConfig {
             backbone: VitConfig::tiny_test(), // embed_dim=32
             slot_attention: SlotAttentionConfig {
-                input_dim: 16, // Different from backbone embed_dim
+                input_dim: 16, // 与主干 embed_dim 不同
                 slot_dim: 8,
                 num_slots: 3,
                 num_iterations: 1,

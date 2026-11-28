@@ -1,26 +1,26 @@
-//! Action types and action-conditioned prediction for world models.
+//! 世界模型的动作（action）类型与动作条件预测。
 //!
-//! The dynamics model predicts next-state representations given an action:
+//! 动力学模型在给定动作时预测下一状态表示（representation）：
 //!
 //! ```text
 //! s_{t+1} = f(s_t, a_t)
 //! ```
 //!
-//! This enables model-based planning by simulating trajectories in
-//! representation space without executing actions in the real environment.
+//! 这通过在不于真实环境中执行动作的情况下，在表示空间中模拟轨迹，
+//! 实现基于模型的规划。
 
 use burn::tensor::{backend::Backend, Tensor};
 
 use jepa_core::types::Representation;
 
-/// An action in the environment.
+/// 环境中的一个动作。
 ///
-/// Wraps an action tensor with semantic meaning. Actions can be
-/// continuous (e.g., robot joint torques) or discrete (encoded as one-hot).
+/// 封装带有语义含义的动作张量（tensor）。动作可以是连续的（例如机器人关节力矩）
+/// 或离散的（编码为 one-hot）。
 ///
-/// Shape: `[batch, action_dim]`
+/// 形状：`[batch, action_dim]`
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use burn::tensor::{Tensor, backend::Backend};
@@ -36,41 +36,40 @@ use jepa_core::types::Representation;
 /// ```
 #[derive(Debug, Clone)]
 pub struct Action<B: Backend> {
-    /// The action data tensor. Shape: `[batch, action_dim]`
+    /// 动作数据张量。形状：`[batch, action_dim]`
     pub data: Tensor<B, 2>,
 }
 
 impl<B: Backend> Action<B> {
-    /// Create a new action from a tensor.
+    /// 从张量创建新动作。
     pub fn new(data: Tensor<B, 2>) -> Self {
         Self { data }
     }
 
-    /// Get the batch size.
+    /// 获取批大小（batch size）。
     pub fn batch_size(&self) -> usize {
         self.data.dims()[0]
     }
 
-    /// Get the action dimension.
+    /// 获取动作维度。
     pub fn action_dim(&self) -> usize {
         self.data.dims()[1]
     }
 }
 
-/// Trait for action-conditioned state predictors.
+/// 动作条件状态预测器（predictor）的 trait。
 ///
-/// Given the current state representation and an action, predicts
-/// the next state representation. This is the dynamics model
-/// component of a world model.
+/// 在给定当前状态表示和动作的情况下，预测下一状态表示。这是
+/// 世界模型的动力学模型组件。
 pub trait ActionConditionedPredictor<B: Backend> {
-    /// Predict the next state given current state and action.
+    /// 在给定当前状态和动作的情况下预测下一状态。
     ///
-    /// # Arguments
-    /// * `current_state` - Current state representation. Shape: `[batch, seq_len, embed_dim]`
-    /// * `action` - Action to take. Shape: `[batch, action_dim]`
+    /// # 参数
+    /// * `current_state` - 当前状态表示。形状：`[batch, seq_len, embed_dim]`
+    /// * `action` - 要执行的动作。形状：`[batch, action_dim]`
     ///
-    /// # Returns
-    /// Predicted next state. Shape: `[batch, seq_len, embed_dim]`
+    /// # 返回
+    /// 预测的下一状态。形状：`[batch, seq_len, embed_dim]`
     fn predict_next_state(
         &self,
         current_state: &Representation<B>,
@@ -100,7 +99,7 @@ mod tests {
         assert_eq!(action.action_dim(), 4);
     }
 
-    /// A simple linear dynamics model for testing.
+    /// 用于测试的简单线性动力学模型。
     struct LinearDynamics<B: Backend> {
         state_proj: Linear<B>,
         action_proj: Linear<B>,
@@ -115,10 +114,10 @@ mod tests {
             let [batch, seq_len, embed_dim] = current_state.embeddings.dims();
             let _device = current_state.embeddings.device();
 
-            // Project state: [batch, seq_len, embed_dim]
+            // 投影状态：[batch, seq_len, embed_dim]
             let s = self.state_proj.forward(current_state.embeddings.clone());
 
-            // Project action and broadcast: [batch, 1, embed_dim] → [batch, seq_len, embed_dim]
+            // 投影动作并广播：[batch, 1, embed_dim] → [batch, seq_len, embed_dim]
             let a = self.action_proj.forward(action.data.clone()); // [batch, embed_dim]
             let a = a
                 .unsqueeze::<3>() // [batch, 1, embed_dim]

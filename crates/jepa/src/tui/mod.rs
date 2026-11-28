@@ -17,19 +17,19 @@ use app::App;
 use event::EventHandler;
 
 pub fn run() -> Result<()> {
-    // Setup terminal
+    // 初始化终端
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    // Create app and run
+    // 创建应用并运行
     let mut app = App::new();
     let events = EventHandler::new(250);
     let result = run_app(&mut terminal, &mut app, &events);
 
-    // Restore terminal
+    // 恢复终端
     disable_raw_mode()?;
     execute!(
         terminal.backend_mut(),

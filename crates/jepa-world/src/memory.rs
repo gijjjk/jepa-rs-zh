@@ -1,23 +1,22 @@
-//! Short-term memory module for world models.
+//! 世界模型的短期记忆（memory）模块。
 //!
-//! Provides a bounded buffer of recent state representations that a world model
-//! can attend to when making predictions. This is essential for multi-step planning
-//! where the dynamics model benefits from observing recent trajectory history,
-//! not just the current state.
+//! 提供近期状态表示的有界缓冲区，世界模型在预测时可对其施加注意力（attention）。
+//! 这对于多步规划至关重要，因为动力学模型能够从观察近期轨迹历史
+//! （而不仅是当前状态）中获益。
 //!
-//! The memory acts as a FIFO ring buffer: when full, the oldest representation
-//! is evicted to make room for the newest one.
+//! 记忆表现为先进先出（FIFO）环形缓冲区：满载时，最旧的表示会被
+//! 逐出，以腾出空间容纳最新表示。
 
 use burn::tensor::backend::Backend;
 
 use jepa_core::types::Representation;
 
-/// Bounded short-term memory buffer for state representations.
+/// 状态表示的有界短期记忆缓冲区。
 ///
-/// Stores the most recent `capacity` state representations in insertion order.
-/// When the buffer is full, inserting a new representation evicts the oldest one.
+/// 按插入顺序存储最近的 `capacity` 个状态表示。当缓冲区满时，
+/// 插入新表示会逐出最旧的表示。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use burn::tensor::Tensor;
@@ -38,27 +37,27 @@ use jepa_core::types::Representation;
 /// ```
 #[derive(Debug)]
 pub struct ShortTermMemory<B: Backend> {
-    /// Ring buffer storage.
+    /// 环形缓冲区存储。
     buffer: Vec<Representation<B>>,
-    /// Maximum number of entries.
+    /// 最大条目数量。
     capacity: usize,
-    /// Index of the next write position (wraps around).
+    /// 下一个写入位置的索引（循环回绕）。
     write_pos: usize,
-    /// Number of entries currently stored (saturates at capacity).
+    /// 当前存储的条目数量（在容量处饱和）。
     len: usize,
 }
 
 impl<B: Backend> ShortTermMemory<B> {
-    /// Create a new short-term memory with the given capacity.
+    /// 使用给定容量创建新的短期记忆。
     ///
-    /// # Panics
-    /// Panics if `capacity` is zero. Use [`ShortTermMemory::try_new`] when
-    /// capacity comes from caller-controlled input.
+    /// # Panics（恐慌）
+    /// 若 `capacity` 为零则会恐慌。当容量来自调用者控制的输入时，
+    /// 请使用 [`ShortTermMemory::try_new`]。
     pub fn new(capacity: usize) -> Self {
         Self::try_new(capacity).expect("memory capacity must be positive")
     }
 
-    /// Create a new short-term memory with the given capacity.
+    /// 使用给定容量创建新的短期记忆。
     pub fn try_new(capacity: usize) -> Result<Self, MemoryError> {
         if capacity == 0 {
             return Err(MemoryError::ZeroCapacity(capacity));
@@ -72,24 +71,22 @@ impl<B: Backend> ShortTermMemory<B> {
         })
     }
 
-    /// Push a new state representation into memory.
+    /// 将新的状态表示推入记忆。
     ///
-    /// If the buffer is full, the oldest entry is evicted.
+    /// 若缓冲区已满，则逐出最旧的条目。
     ///
-    /// # Panics
+    /// # Panics（恐慌）
     ///
-    /// Panics if the new representation has a different embedding dimension
-    /// than the existing contents. Use [`ShortTermMemory::try_push`] for
-    /// typed error reporting on caller-controlled inputs.
+    /// 若新表示的嵌入（embedding）维度与现有内容不同则会恐慌。对于调用者控制的
+    /// 输入，请使用 [`ShortTermMemory::try_push`] 以获得类型化错误报告。
     pub fn push(&mut self, repr: Representation<B>) {
         self.try_push(repr)
             .expect("memory push invariant violated: embed_dim must remain constant");
     }
 
-    /// Push a new state representation into memory.
+    /// 将新的状态表示推入记忆。
     ///
-    /// Returns an error when the new representation has a different
-    /// embedding dimension than the existing memory contents.
+    /// 当新表示的嵌入维度与现有记忆内容不同时返回错误。
     pub fn try_push(&mut self, repr: Representation<B>) -> Result<(), MemoryError> {
         if let Some(latest) = self.latest() {
             let expected = latest.embed_dim();
@@ -109,36 +106,36 @@ impl<B: Backend> ShortTermMemory<B> {
         Ok(())
     }
 
-    /// Number of entries currently stored.
+    /// 当前存储的条目数量。
     pub fn len(&self) -> usize {
         self.len
     }
 
-    /// Whether the buffer is empty.
+    /// 缓冲区是否为空。
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
-    /// Whether the buffer is at capacity.
+    /// 缓冲区是否已满。
     pub fn is_full(&self) -> bool {
         self.len == self.capacity
     }
 
-    /// Maximum number of entries this buffer can hold.
+    /// 此缓冲区可容纳的最大条目数量。
     pub fn capacity(&self) -> usize {
         self.capacity
     }
 
-    /// Get entries in chronological order (oldest first).
+    /// 按时间顺序获取条目（最旧的在前）。
     ///
-    /// Returns a `Vec` because the ring buffer's internal order may not
-    /// match chronological order once wrapping has occurred.
+    /// 返回 `Vec`，因为一旦发生回绕，环形缓冲区的内部顺序可能
+    /// 与时间顺序不一致。
     pub fn entries_chronological(&self) -> Vec<&Representation<B>> {
         if self.len < self.capacity {
-            // Haven't wrapped yet — buffer order is chronological
+            // 尚未回绕 —— 缓冲区顺序即时间顺序
             self.buffer.iter().collect()
         } else {
-            // Wrapped — oldest entry is at write_pos
+            // 已回绕 —— 最旧的条目位于 write_pos
             let mut result = Vec::with_capacity(self.len);
             for i in 0..self.len {
                 let idx = (self.write_pos + i) % self.capacity;
@@ -148,7 +145,7 @@ impl<B: Backend> ShortTermMemory<B> {
         }
     }
 
-    /// Get the most recent entry, if any.
+    /// 获取最新条目（若有）。
     pub fn latest(&self) -> Option<&Representation<B>> {
         if self.is_empty() {
             return None;
@@ -161,7 +158,7 @@ impl<B: Backend> ShortTermMemory<B> {
         Some(&self.buffer[idx])
     }
 
-    /// Clear all entries from memory.
+    /// 清空记忆中的所有条目。
     pub fn clear(&mut self) {
         self.buffer.clear();
         self.write_pos = 0;
@@ -169,7 +166,7 @@ impl<B: Backend> ShortTermMemory<B> {
     }
 }
 
-/// Errors from memory operations.
+/// 记忆操作产生的错误。
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("memory capacity must be positive, got {0}")]
@@ -242,7 +239,7 @@ mod tests {
         mem.push(make_repr(1.0));
         mem.push(make_repr(2.0));
         mem.push(make_repr(3.0));
-        // Now push a 4th — should evict the 1.0
+        // 现在推入第 4 个 —— 应逐出 1.0
         mem.push(make_repr(4.0));
 
         assert_eq!(mem.len(), 3);
@@ -271,7 +268,7 @@ mod tests {
         let mut mem = ShortTermMemory::new(2);
         mem.push(make_repr(1.0));
         mem.push(make_repr(2.0));
-        mem.push(make_repr(3.0)); // evicts 1.0
+        mem.push(make_repr(3.0)); // 逐出 1.0
 
         let latest_val = repr_value(mem.latest().unwrap());
         assert!((latest_val - 3.0).abs() < 1e-6);
@@ -295,14 +292,14 @@ mod tests {
     #[test]
     fn test_chronological_order_after_multiple_wraps() {
         let mut mem = ShortTermMemory::new(3);
-        // Push 7 items into capacity-3 buffer
+        // 将 7 个条目推入容量为 3 的缓冲区
         for i in 1..=7 {
             mem.push(make_repr(i as f32));
         }
 
         let entries = mem.entries_chronological();
         let values: Vec<f32> = entries.iter().map(|r| repr_value(r)).collect();
-        // Should contain 5, 6, 7 in order
+        // 应按顺序包含 5、6、7
         assert_eq!(values.len(), 3);
         assert!((values[0] - 5.0).abs() < 1e-6);
         assert!((values[1] - 6.0).abs() < 1e-6);
@@ -391,14 +388,14 @@ mod tests {
             let entries = mem.entries_chronological();
             let values: Vec<f32> = entries.iter().map(|r| repr_value(r)).collect();
 
-            // Values should be monotonically increasing (chronological)
+            // 值应单调递增（按时间顺序）
             for window in values.windows(2) {
                 prop_assert!(window[1] > window[0],
                     "chronological order violated: {} should be > {}",
                     window[1], window[0]);
             }
 
-            // The last value should be the most recent push
+            // 最后一个值应为最近一次推入
             if let Some(last) = values.last() {
                 prop_assert!((*last - (num_pushes - 1) as f32).abs() < 1e-5);
             }

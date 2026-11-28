@@ -1,14 +1,12 @@
 //! # jepa-core
 //!
-//! Core traits and tensor abstractions for the
-//! **Joint Embedding Predictive Architecture (JEPA)**.
+//! **联合嵌入预测架构（Joint Embedding Predictive Architecture, JEPA）**
+//! 的核心 trait 与张量抽象。
 //!
-//! JEPA (LeCun, 2022) is a self-supervised learning framework that predicts in
-//! *representation space* rather than pixel space. Instead of reconstructing raw
-//! inputs (as in MAE or BERT), a JEPA model learns to predict the latent
-//! representations of masked target regions from visible context regions. This
-//! avoids wasting model capacity on pixel-level details and encourages the
-//! encoder to capture high-level semantic structure.
+//! JEPA（LeCun, 2022）是一种自监督学习（self-supervised learning）框架，它在*表示空间（representation space）*
+//! 而非像素空间中进行预测。JEPA 模型并不重建原始输入（如 MAE 或 BERT 那样），
+//! 而是学习从可见的上下文区域预测被掩码目标区域的潜变量表示。这样可避免
+//! 将模型容量浪费在像素级细节上，并促使编码器（encoder）捕捉高层语义结构。
 //!
 //! ```text
 //!                   ┌────────────────┐
@@ -30,24 +28,24 @@
 //!                        │ EMA(θ → ξ)
 //! ```
 //!
-//! This crate is **backend-agnostic**: all tensor-bearing APIs are generic over
-//! [`burn::tensor::backend::Backend`], so they work with any burn backend
-//! (NdArray, Wgpu, Tch, etc.).
+//! 本 crate 是**后端无关（backend-agnostic）**的：所有承载张量的 API 均对
+//! [`burn::tensor::backend::Backend`] 泛型化，因此可配合任意 burn 后端
+//! （NdArray、Wgpu、Tch 等）使用。
 //!
-//! ## Crate layout
+//! ## crate 结构
 //!
-//! | Module | Purpose |
+//! | 模块 | 用途 |
 //! |--------|---------|
-//! | [`encoder`] | [`Encoder`] trait — maps raw inputs to [`Representation`]s |
-//! | [`predictor`] | [`Predictor`] trait — predicts target representations from context |
-//! | [`energy`] | [`EnergyFn`] trait and impls ([`L2Energy`], [`CosineEnergy`], [`SmoothL1Energy`]) |
-//! | [`masking`] | [`MaskingStrategy`] trait and impls ([`BlockMasking`], [`SpatiotemporalMasking`], [`MultiBlockMasking`], [`ObjectMasking`]) |
-//! | [`collapse`] | [`CollapseRegularizer`] trait and impls ([`VICReg`], [`BarlowTwins`]) |
-//! | [`ema`] | [`Ema`] — exponential moving average updater with optional cosine schedule |
-//! | [`types`] | Semantic tensor wrappers: [`Representation`], [`Energy`], [`MaskSpec`], [`InputShape`] |
-//! | [`config`] | [`JepaConfig`] with ViT presets and a validated [`JepaConfigBuilder`] |
+//! | [`encoder`] | [`Encoder`] trait——将原始输入映射为 [`Representation`] |
+//! | [`predictor`] | [`Predictor`] trait——根据上下文预测目标表示 |
+//! | [`energy`] | [`EnergyFn`] trait 及其实现（[`L2Energy`]、[`CosineEnergy`]、[`SmoothL1Energy`]） |
+//! | [`masking`] | [`MaskingStrategy`] trait 及其实现（[`BlockMasking`]、[`SpatiotemporalMasking`]、[`MultiBlockMasking`]、[`ObjectMasking`]） |
+//! | [`collapse`] | [`CollapseRegularizer`] trait 及其实现（[`VICReg`]、[`BarlowTwins`]） |
+//! | [`ema`] | [`Ema`]——指数移动平均（EMA）更新器，支持可选的余弦调度 |
+//! | [`types`] | 语义张量包装类型：[`Representation`]、[`Energy`]、[`MaskSpec`]、[`InputShape`] |
+//! | [`config`] | [`JepaConfig`]，含 ViT 预设与经过校验的 [`JepaConfigBuilder`] |
 //!
-//! ## Quick start
+//! ## 快速开始
 //!
 //! ```rust
 //! use jepa_core::{Encoder, Predictor, EnergyFn, MaskingStrategy};
@@ -75,7 +73,7 @@
 //! assert!((ema.get_momentum(0) - 0.996).abs() < 1e-6);
 //! ```
 //!
-//! ## References
+//! ## 参考文献
 //!
 //! - LeCun, Y. (2022). *A Path Towards Autonomous Machine Intelligence*.
 //! - Assran, M. et al. (2023). *Self-Supervised Learning from Images with a
@@ -94,20 +92,20 @@ pub mod masking;
 pub mod predictor;
 pub mod types;
 
-// --- Types ---
+// --- 类型 ---
 pub use types::{Energy, InputShape, MaskError, MaskSpec, Representation};
 
-// --- Traits ---
+// --- Trait ---
 pub use collapse::CollapseRegularizer;
 pub use encoder::Encoder;
 pub use energy::EnergyFn;
 pub use masking::MaskingStrategy;
 pub use predictor::Predictor;
 
-// --- Configuration ---
+// --- 配置 ---
 pub use config::{ConfigError, JepaConfig, JepaConfigBuilder};
 
-// --- Concrete implementations ---
+// --- 具体实现 ---
 pub use collapse::{BarlowTwins, VICReg};
 pub use ema::{CosineMomentumSchedule, Ema};
 pub use energy::{CosineEnergy, L2Energy, SmoothL1Energy};

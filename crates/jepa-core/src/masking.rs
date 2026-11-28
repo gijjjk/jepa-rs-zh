@@ -1,19 +1,18 @@
-//! Masking strategies for JEPA.
+//! JEPA 的掩码（masking）策略。
 //!
-//! Masking determines which input tokens form the **context** (visible to
-//! the context encoder) and which are **targets** (predicted by the
-//! predictor, encoded by the target encoder). The masking strategy defines
-//! the pretext task and directly controls what the model learns to predict.
+//! 掩码决定了哪些输入 token 构成**上下文**（对上下文编码器可见），
+//! 哪些构成**目标**（由预测器预测、由目标编码器编码）。掩码策略定义了
+//! 前置任务（pretext task），并直接控制模型学习预测的内容。
 //!
-//! | Strategy | Domain | Reference |
+//! | 策略 | 领域 | 参考 |
 //! |----------|--------|-----------|
-//! | [`BlockMasking`] | Images | Assran et al. (2023), I-JEPA §3.2 |
-//! | [`SpatiotemporalMasking`] | Video | Bardes et al. (2024), V-JEPA §3 |
-//! | [`MultiBlockMasking`] | Images / Video | Bardes et al. (2025), V-JEPA 2 |
-//! | [`ObjectMasking`] | Object slots | Nam et al. (2025), C-JEPA |
+//! | [`BlockMasking`] | 图像 | Assran 等（2023），I-JEPA §3.2 |
+//! | [`SpatiotemporalMasking`] | 视频 | Bardes 等（2024），V-JEPA §3 |
+//! | [`MultiBlockMasking`] | 图像 / 视频 | Bardes 等（2025），V-JEPA 2 |
+//! | [`ObjectMasking`] | 对象槽位 | Nam 等（2025），C-JEPA |
 //!
-//! All strategies guarantee disjoint, non-empty context and target
-//! partitions (see [`MaskSpec::validate`](crate::types::MaskSpec::validate)).
+//! 所有策略均保证上下文与目标划分互不相交且非空
+//! （见 [`MaskSpec::validate`](crate::types::MaskSpec::validate)）。
 
 use std::collections::HashSet;
 
@@ -21,19 +20,18 @@ use rand::{Rng, RngExt as _};
 
 use crate::types::{InputShape, MaskSpec};
 
-/// Build a [`MaskSpec`] from a set of target indices, guaranteeing non-empty
-/// context and target partitions.
+/// 根据一组目标索引构建 [`MaskSpec`]，保证上下文与目标划分非空。
 ///
-/// If `target_set` covers all tokens, one arbitrary target is moved to context.
-/// If `target_set` is empty, one random token is selected as a target.
+/// 若 `target_set` 覆盖全部 token，则任取一个目标移入上下文。
+/// 若 `target_set` 为空，则随机选择一个 token 作为目标。
 fn finalize_mask(mut target_set: HashSet<usize>, total: usize, rng: &mut impl Rng) -> MaskSpec {
-    // Ensure non-empty context
+    // 确保上下文非空
     if target_set.len() >= total {
         if let Some(&first) = target_set.iter().next() {
             target_set.remove(&first);
         }
     }
-    // Ensure non-empty target
+    // 确保目标非空
     if target_set.is_empty() {
         target_set.insert(rng.random_range(0..total));
     }
@@ -51,12 +49,12 @@ fn finalize_mask(mut target_set: HashSet<usize>, total: usize, rng: &mut impl Rn
     }
 }
 
-/// Trait for masking strategies.
+/// 掩码策略的 trait。
 ///
-/// A masking strategy generates a [`MaskSpec`] that partitions input tokens
-/// into context (visible) and target (hidden) sets.
+/// 掩码策略生成 [`MaskSpec`]，将输入 token 划分为上下文（可见）集合
+/// 与目标（隐藏）集合。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_core::masking::{MaskingStrategy, BlockMasking};
@@ -77,36 +75,34 @@ fn finalize_mask(mut target_set: HashSet<usize>, total: usize, rng: &mut impl Rn
 /// assert_eq!(mask.context_indices.len() + mask.target_indices.len(), 196);
 /// ```
 pub trait MaskingStrategy {
-    /// Generate a mask for a given input shape.
+    /// 为给定输入形状生成掩码。
     ///
-    /// # Arguments
-    /// * `shape` - The shape of the input (image grid or video grid)
-    /// * `rng` - Random number generator for stochastic masking
+    /// # 参数
+    /// * `shape` - 输入形状（图像网格或视频网格）
+    /// * `rng` - 用于随机掩码的随机数生成器
     ///
-    /// # Returns
-    /// A [`MaskSpec`] with disjoint context and target index sets
+    /// # 返回值
+    /// 含互不相交的上下文与目标索引集合的 [`MaskSpec`]
     fn generate_mask(&self, shape: &InputShape, rng: &mut impl Rng) -> MaskSpec;
 }
 
-/// Block masking for images (I-JEPA style).
+/// 用于图像的块掩码（I-JEPA 风格）。
 ///
-/// Samples `num_targets` contiguous rectangular blocks as targets. Each
-/// block's area is drawn uniformly from `target_scale` (as a fraction
-/// of the total patch grid), and its aspect ratio from `target_aspect_ratio`.
-/// The remaining patches form the context.
+/// 采样 `num_targets` 个连续矩形块作为目标。每块的面积在
+/// `target_scale`（占全部图块网格的比例）中均匀抽取，其宽高比则从
+/// `target_aspect_ratio` 中抽取。其余图块构成上下文。
 ///
-/// This forces the model to predict large semantic regions from partial
-/// observations — the key inductive bias of I-JEPA.
+/// 这迫使模型从部分观测中预测大范围语义区域——这是 I-JEPA 的关键归纳偏置。
 ///
-/// Reference: Assran et al. (2023), §3.2 — "We sample four target blocks,
-/// each covering 15%–20% of patches with aspect ratios in [0.75, 1.5]."
+/// 参考：Assran 等（2023），§3.2 —— “我们采样四个目标块，
+/// 每块覆盖 15%–20% 的图块，宽高比在 [0.75, 1.5] 之间。”
 #[derive(Debug, Clone)]
 pub struct BlockMasking {
-    /// Number of target blocks to mask.
+    /// 要掩码的目标块数量。
     pub num_targets: usize,
-    /// Target block area as fraction of total patches: `(min, max)`.
+    /// 目标块面积占全部图块的比例：`(min, max)`。
     pub target_scale: (f64, f64),
-    /// Target block aspect ratio range: `(min, max)`.
+    /// 目标块的宽高比范围：`(min, max)`。
     pub target_aspect_ratio: (f64, f64),
 }
 
@@ -125,13 +121,13 @@ impl MaskingStrategy for BlockMasking {
         let mut target_set = HashSet::new();
 
         for _ in 0..self.num_targets {
-            // Sample scale and aspect ratio
+            // 采样面积比例与宽高比
             let scale = self.target_scale.0
                 + rng.random::<f64>() * (self.target_scale.1 - self.target_scale.0);
             let aspect = self.target_aspect_ratio.0
                 + rng.random::<f64>() * (self.target_aspect_ratio.1 - self.target_aspect_ratio.0);
 
-            // Compute block dimensions
+            // 计算块尺寸
             let num_patches = (total as f64 * scale / self.num_targets as f64).round() as usize;
             let block_h = ((num_patches as f64 * aspect).sqrt()).round() as usize;
             let block_w = if block_h > 0 {
@@ -143,7 +139,7 @@ impl MaskingStrategy for BlockMasking {
             let block_h = block_h.clamp(1, height);
             let block_w = block_w.clamp(1, width);
 
-            // Random top-left corner
+            // 随机左上角
             let top = rng.random_range(0..=(height - block_h));
             let left = rng.random_range(0..=(width - block_w));
 
@@ -158,21 +154,19 @@ impl MaskingStrategy for BlockMasking {
     }
 }
 
-/// Spatiotemporal masking for video (V-JEPA style).
+/// 用于视频的时空掩码（V-JEPA 风格）。
 ///
-/// Masks contiguous 3D tubes spanning `temporal_extent` frames and
-/// `spatial_scale` fraction of each frame, forcing the model to
-/// jointly predict spatial structure and temporal dynamics.
+/// 掩码跨 `temporal_extent` 帧、每帧 `spatial_scale` 比例的连续三维管状区域，
+/// 迫使模型联合预测空间结构与时间动力学。
 ///
-/// Reference: Bardes et al. (2024), §3 — spatiotemporal tube masking
-/// for latent video prediction.
+/// 参考：Bardes 等（2024），§3 —— 用于潜视频预测的时空管状掩码。
 #[derive(Debug, Clone)]
 pub struct SpatiotemporalMasking {
-    /// Number of target tubes to mask.
+    /// 要掩码的目标管数量。
     pub num_targets: usize,
-    /// Temporal extent range per tube in frames: `(min, max)`.
+    /// 每个管的时间跨度（帧）范围：`(min, max)`。
     pub temporal_extent: (usize, usize),
-    /// Spatial scale per tube as fraction of frame area: `(min, max)`.
+    /// 每个管的空间比例（占单帧面积的比例）：`(min, max)`。
     pub spatial_scale: (f64, f64),
 }
 
@@ -192,11 +186,11 @@ impl MaskingStrategy for SpatiotemporalMasking {
         let mut target_set = HashSet::new();
 
         for _ in 0..self.num_targets {
-            // Sample temporal extent
+            // 采样时间跨度
             let t_extent = rng.random_range(self.temporal_extent.0..=self.temporal_extent.1);
             let t_extent = t_extent.clamp(1, frames);
 
-            // Sample spatial block
+            // 采样空间块
             let scale = self.spatial_scale.0
                 + rng.random::<f64>() * (self.spatial_scale.1 - self.spatial_scale.0);
             let num_spatial = (frame_area as f64 * scale).round() as usize;
@@ -221,16 +215,15 @@ impl MaskingStrategy for SpatiotemporalMasking {
     }
 }
 
-/// Multi-block masking (V-JEPA 2 style).
+/// 多块掩码（V-JEPA 2 风格）。
 ///
-/// Distributes `mask_ratio × total_tokens` target tokens across
-/// `num_blocks` square-ish blocks, providing more uniform spatial
-/// coverage than single-block masking.
+/// 将 `mask_ratio × total_tokens` 个目标 token 分配到 `num_blocks` 个
+/// 近似方形的块中，相比单块掩码提供更均匀的空间覆盖。
 #[derive(Debug, Clone)]
 pub struct MultiBlockMasking {
-    /// Target masking ratio (fraction of tokens masked).
+    /// 目标掩码比例（被掩码 token 所占比例）。
     pub mask_ratio: f64,
-    /// Number of mask blocks.
+    /// 掩码块的数量。
     pub num_blocks: usize,
 }
 
@@ -269,22 +262,19 @@ impl MaskingStrategy for MultiBlockMasking {
     }
 }
 
-/// Object-level masking for C-JEPA (Causal JEPA).
+/// 用于 C-JEPA（因果 JEPA）的对象级掩码。
 ///
-/// Masks entire object slots rather than spatial patches. Given
-/// `num_slots` object slots per frame, randomly partitions them into
-/// context (visible) and target (masked) subsets.
+/// 掩码整个对象槽位，而非空间图块。给定每帧 `num_slots` 个对象槽位，
+/// 将它们随机划分为上下文（可见）与目标（被掩码的）子集。
 ///
-/// This forces the predictor to reason about inter-object interactions
-/// and enables causal inductive bias through latent interventions.
+/// 这迫使预测器推理对象间的交互，并通过潜空间干预引入因果归纳偏置。
 ///
-/// The `InputShape` parameter is ignored — the total token count is
-/// determined by `num_slots`.
+/// `InputShape` 参数被忽略——token 总数由 `num_slots` 决定。
 ///
-/// Reference: Nam et al. (2025), *Causal-JEPA: Learning World Models
-/// through Object-Level Latent Interventions*.
+/// 参考：Nam 等（2025），*Causal-JEPA: Learning World Models
+/// through Object-Level Latent Interventions*。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_core::masking::{MaskingStrategy, ObjectMasking};
@@ -306,9 +296,9 @@ impl MaskingStrategy for MultiBlockMasking {
 /// ```
 #[derive(Debug, Clone)]
 pub struct ObjectMasking {
-    /// Total number of object slots per frame.
+    /// 每帧对象槽位的总数。
     pub num_slots: usize,
-    /// Range of objects to mask per frame `[min, max]` (inclusive).
+    /// 每帧要掩码的对象数量范围 `[min, max]`（含端点）。
     pub mask_range: (usize, usize),
 }
 
@@ -316,12 +306,12 @@ impl MaskingStrategy for ObjectMasking {
     fn generate_mask(&self, _shape: &InputShape, rng: &mut impl Rng) -> MaskSpec {
         let total = self.num_slots;
 
-        // Sample how many objects to mask, clamped to valid range
+        // 采样要掩码的对象数量，并限定到有效范围
         let min_mask = self.mask_range.0.min(total.saturating_sub(1)).max(1);
         let max_mask = self.mask_range.1.min(total.saturating_sub(1)).max(min_mask);
         let num_to_mask = rng.random_range(min_mask..=max_mask);
 
-        // Fisher-Yates partial shuffle to select which slots to mask
+        // 使用 Fisher-Yates 部分洗牌来选择要掩码的槽位
         let mut indices: Vec<usize> = (0..total).collect();
         for i in 0..num_to_mask {
             let j = rng.random_range(i..total);
@@ -357,7 +347,7 @@ mod tests {
         };
         let mask = masking.generate_mask(&shape, &mut rng(42));
 
-        // Context + target should cover all tokens (no overlap ensured by construction)
+        // 上下文 + 目标应覆盖全部 token（构造上已保证无重叠）
         assert!(mask.validate().is_ok());
         assert_eq!(mask.context_indices.len() + mask.target_indices.len(), 196);
     }
@@ -463,11 +453,11 @@ mod tests {
         assert!(!mask.target_indices.is_empty());
     }
 
-    // --- Edge-case tests ---
+    // --- 边界情况测试 ---
 
     #[test]
     fn test_block_masking_minimum_grid_2x2() {
-        // Smallest grid where block masking can produce both context and target
+        // 块掩码能同时产生上下文与目标的最小网格
         let masking = BlockMasking {
             num_targets: 1,
             target_scale: (0.25, 0.5),
@@ -486,7 +476,7 @@ mod tests {
 
     #[test]
     fn test_block_masking_maximum_coverage() {
-        // Many targets with high scale — tests the non-empty context guarantee
+        // 多个高比例目标——测试上下文非空的保证
         let masking = BlockMasking {
             num_targets: 10,
             target_scale: (0.8, 0.99),
@@ -506,7 +496,7 @@ mod tests {
 
     #[test]
     fn test_multi_block_masking_very_high_ratio() {
-        // mask_ratio near 1.0 — tests the non-empty context guarantee
+        // mask_ratio 接近 1.0——测试上下文非空的保证
         let masking = MultiBlockMasking {
             mask_ratio: 0.99,
             num_blocks: 8,
@@ -523,7 +513,7 @@ mod tests {
 
     #[test]
     fn test_spatiotemporal_masking_single_frame() {
-        // Video with 1 frame — degenerates to image-like behavior
+        // 仅 1 帧的视频——退化为类似图像的行为
         let masking = SpatiotemporalMasking {
             num_targets: 1,
             temporal_extent: (1, 1),
@@ -541,7 +531,7 @@ mod tests {
 
     #[test]
     fn test_spatiotemporal_masking_on_image_shape() {
-        // Image shape passed to spatiotemporal masking (1 frame fallback)
+        // 将图像形状传给时空掩码（回退为 1 帧）
         let masking = SpatiotemporalMasking {
             num_targets: 2,
             temporal_extent: (1, 1),
@@ -556,7 +546,7 @@ mod tests {
         assert_eq!(mask.context_indices.len() + mask.target_indices.len(), 64);
     }
 
-    // --- ObjectMasking tests ---
+    // --- ObjectMasking 测试 ---
 
     #[test]
     fn test_object_masking_valid() {
@@ -610,7 +600,7 @@ mod tests {
 
     #[test]
     fn test_object_masking_mask_range_clamped() {
-        // mask_range exceeds num_slots — should still produce valid mask
+        // mask_range 超过 num_slots——仍应生成有效掩码
         let masking = ObjectMasking {
             num_slots: 3,
             mask_range: (1, 100),
@@ -647,7 +637,7 @@ mod tests {
         assert_eq!(mask.target_indices.len(), 1);
     }
 
-    // --- Property-based tests ---
+    // --- 属性测试 ---
 
     proptest! {
         #[test]
@@ -665,28 +655,28 @@ mod tests {
             let shape = InputShape::Image { height: grid_h, width: grid_w };
             let mask = masking.generate_mask(&shape, &mut rng(seed));
 
-            // Mask should always be valid
+            // 掩码应始终有效
             prop_assert!(mask.validate().is_ok());
 
-            // Context + target = total, no overlap
+            // 上下文 + 目标 = 总数，无重叠
             let total = grid_h * grid_w;
             prop_assert_eq!(mask.context_indices.len() + mask.target_indices.len(), total);
             prop_assert!(!mask.context_indices.is_empty());
             prop_assert!(!mask.target_indices.is_empty());
 
-            // No duplicates in context
+            // 上下文无重复索引
             let mut ctx = mask.context_indices.clone();
             ctx.sort_unstable();
             ctx.dedup();
             prop_assert_eq!(ctx.len(), mask.context_indices.len());
 
-            // No duplicates in target
+            // 目标无重复索引
             let mut tgt = mask.target_indices.clone();
             tgt.sort_unstable();
             tgt.dedup();
             prop_assert_eq!(tgt.len(), mask.target_indices.len());
 
-            // All indices in bounds
+            // 所有索引均在界内
             for &i in &mask.context_indices {
                 prop_assert!(i < total);
             }
@@ -755,7 +745,7 @@ mod tests {
             prop_assert!(!mask.target_indices.is_empty());
             prop_assert_eq!(mask.total_tokens, num_slots);
 
-            // All indices in bounds
+            // 所有索引均在界内
             for &i in &mask.context_indices {
                 prop_assert!(i < num_slots);
             }

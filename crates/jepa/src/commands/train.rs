@@ -299,7 +299,7 @@ where
         )?,
     };
 
-    // Keep the final model alive until the end of the command.
+    // 保持最终模型存活至命令结束。
     let _ = model;
     reporter.on_run_complete(&summary);
 
@@ -1280,8 +1280,8 @@ mod tests {
 
     #[test]
     fn scaled_dimension_preserves_aspect_ratio() {
-        // 200x100 image, target shorter side = 50
-        // width should scale to 100
+        // 200x100 图像，目标短边 = 50
+        // 宽度应缩放至 100
         assert_eq!(scaled_dimension(200, 50, 100), 100);
     }
 
@@ -1401,9 +1401,9 @@ mod tests {
         };
         let data = rgb_image_to_chw(&img, &norm);
         assert_eq!(data.len(), 3 * 2 * 2);
-        // Red channel at (0,0) should be 1.0
+        // (0,0) 处的红色通道应为 1.0
         assert!((data[0] - 1.0).abs() < 1e-6);
-        // Green channel at (1,0) should be 1.0 (offset: 1*4 + 0*2 + 1 = 5)
+        // (1,0) 处的绿色通道应为 1.0（偏移量：1*4 + 0*2 + 1 = 5）
         assert!((data[5] - 1.0).abs() < 1e-6);
     }
 

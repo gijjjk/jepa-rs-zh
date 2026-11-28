@@ -1,4 +1,4 @@
-/* jepa-rs WebGPU Demo — Styles */
+/* jepa-rs WebGPU 演示 — 样式 */
 
 :root {
     --bg: #0f1117;
@@ -36,7 +36,7 @@ body {
     margin: 0 auto;
 }
 
-/* Header */
+/* 页眉 */
 header {
     text-align: center;
     padding: 32px 0 16px;
@@ -60,7 +60,7 @@ header .tagline {
     margin-top: 4px;
 }
 
-/* Tabs */
+/* 标签页 */
 .tabs {
     display: flex;
     gap: 4px;
@@ -97,7 +97,7 @@ header .tagline {
     display: block;
 }
 
-/* Panels */
+/* 面板 */
 .panel-row {
     display: grid;
     grid-template-columns: 320px 1fr;
@@ -127,7 +127,7 @@ header .tagline {
     color: var(--text-dim);
 }
 
-/* Forms */
+/* 表单 */
 .form-group {
     margin-bottom: 12px;
 }
@@ -159,7 +159,7 @@ header .tagline {
     border-color: var(--accent);
 }
 
-/* Buttons */
+/* 按钮 */
 .button-row {
     display: flex;
     gap: 8px;
@@ -206,7 +206,7 @@ header .tagline {
     color: #fff;
 }
 
-/* Status bar */
+/* 状态栏 */
 .status-bar {
     display: flex;
     justify-content: space-between;
@@ -219,7 +219,7 @@ header .tagline {
     margin-bottom: 16px;
 }
 
-/* Charts */
+/* 图表 */
 .chart-container {
     position: relative;
     height: 250px;
@@ -236,7 +236,7 @@ header .tagline {
     gap: 16px;
 }
 
-/* Model info */
+/* 模型信息 */
 .model-info {
     margin-top: 16px;
     padding: 12px;
@@ -248,7 +248,7 @@ header .tagline {
     white-space: pre-wrap;
 }
 
-/* Inference */
+/* 推理 */
 .stats-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -309,7 +309,7 @@ canvas#draw-canvas {
     margin: 20px 0;
 }
 
-/* Architecture */
+/* 架构 */
 .arch-diagram {
     background: var(--surface-alt);
     border-radius: var(--radius);
@@ -384,7 +384,7 @@ canvas#draw-canvas {
     color: var(--text);
 }
 
-/* Footer */
+/* 页脚 */
 footer {
     text-align: center;
     padding: 32px 0;
@@ -401,14 +401,14 @@ footer a:hover {
     text-decoration: underline;
 }
 
-/* File upload */
+/* 文件上传 */
 input[type="file"] {
     font-size: 0.8rem;
     color: var(--text-dim);
     margin: 8px 0;
 }
 
-/* Responsive */
+/* 响应式 */
 @media (max-width: 900px) {
     .panel-row {
         grid-template-columns: 1fr;

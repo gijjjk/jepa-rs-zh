@@ -1,20 +1,18 @@
-//! ONNX model inspection and initializer loading for JEPA models.
+//! JEPA 模型的 ONNX 模型检查与初始化器加载。
 //!
-//! This module uses the `tract-onnx` protobuf parser to extract
-//! metadata and weight initializers from `.onnx` files **without**
-//! executing the computation graph. For graph execution, see
-//! [`crate::runtime::OnnxSession`]. For a burn `Encoder<B>` wrapper,
-//! see [`crate::runtime::OnnxEncoder`].
+//! 本模块使用 `tract-onnx` protobuf 解析器从 `.onnx` 文件中提取
+//! 元数据和权重初始化器，**不**执行计算图。计算图执行见
+//! [`crate::runtime::OnnxSession`]；burn `Encoder<B>` 封装见
+//! [`crate::runtime::OnnxEncoder`]。
 //!
-//! Two primary use cases:
+//! 两个主要用例：
 //!
-//! 1. **Inspection** — [`OnnxModelInfo::from_file`] returns input/output
-//!    shapes, data types, and tensor metadata for a model file.
-//! 2. **Weight import** — [`load_checkpoint`] extracts all initializer
-//!    tensors into a [`Checkpoint`]
-//!    compatible with the key-remapping infrastructure.
+//! 1. **检查** —— [`OnnxModelInfo::from_file`] 返回模型文件的输入/输出
+//!    形状、数据类型（dtype）和张量（tensor）元数据。
+//! 2. **权重导入** —— [`load_checkpoint`] 将所有初始化器张量提取到
+//!    与键重映射基础设施兼容的 [`Checkpoint`] 中。
 //!
-//! ## Usage
+//! ## 用法
 //!
 //! ```no_run
 //! use jepa_compat::onnx::{load_checkpoint, OnnxKeyMap, OnnxModelInfo};
@@ -39,47 +37,47 @@ use tract_onnx::pb::{
 
 use crate::safetensors::{Checkpoint, LoadedTensor};
 
-/// Metadata about an ONNX model.
+/// ONNX 模型的元数据。
 ///
-/// Contains information extracted from the ONNX model graph
-/// without loading the full weights into burn tensors.
+/// 包含从 ONNX 模型计算图提取的信息，
+/// 无需将完整权重加载为 burn 张量。
 #[derive(Debug, Clone)]
 pub struct OnnxModelInfo {
-    /// Model name from the ONNX graph.
+    /// ONNX 计算图中的模型名称。
     pub name: String,
-    /// Producer that created the ONNX model (e.g., "pytorch").
+    /// 创建 ONNX 模型的生成者（例如 "pytorch"）。
     pub producer: String,
-    /// ONNX opset version.
+    /// ONNX opset 版本。
     pub opset_version: i64,
-    /// Input tensor specifications.
+    /// 输入张量规格。
     pub inputs: Vec<OnnxTensorInfo>,
-    /// Output tensor specifications.
+    /// 输出张量规格。
     pub outputs: Vec<OnnxTensorInfo>,
 }
 
-/// Information about a single ONNX tensor (input or output).
+/// 单个 ONNX 张量（输入或输出）的信息。
 #[derive(Debug, Clone)]
 pub struct OnnxTensorInfo {
-    /// Tensor name in the ONNX graph.
+    /// ONNX 计算图中的张量名称。
     pub name: String,
-    /// Shape dimensions. Dynamic dimensions are represented as -1.
+    /// 形状维度。动态维度表示为 -1。
     pub shape: Vec<i64>,
-    /// Element data type.
+    /// 元素数据类型。
     pub dtype: OnnxDtype,
 }
 
-/// ONNX data types relevant for JEPA models.
+/// 与 JEPA 模型相关的 ONNX 数据类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OnnxDtype {
-    /// 32-bit floating point.
+    /// 32 位浮点数。
     Float32,
-    /// 16-bit floating point.
+    /// 16 位浮点数。
     Float16,
-    /// Brain floating point (bfloat16).
+    /// Brain 浮点数（bfloat16）。
     BFloat16,
-    /// 64-bit floating point.
+    /// 64 位浮点数。
     Float64,
-    /// Unknown or unsupported data type.
+    /// 未知或不受支持的数据类型。
     Unknown,
 }
 
@@ -95,64 +93,64 @@ impl OnnxDtype {
     }
 }
 
-/// Errors from ONNX loading operations.
+/// ONNX 加载操作产生的错误。
 #[derive(Debug, thiserror::Error)]
 pub enum OnnxError {
-    /// The ONNX file could not be read.
+    /// 无法读取 ONNX 文件。
     #[error("failed to read ONNX file: {path}")]
     FileNotFound { path: String },
-    /// The ONNX model format is invalid or unsupported.
+    /// ONNX 模型格式无效或不受支持。
     #[error("invalid ONNX model: {reason}")]
     InvalidModel { reason: String },
-    /// A required opset version is not supported.
+    /// 所需的 opset 版本不受支持。
     #[error("unsupported opset version: {version}")]
     UnsupportedOpset { version: i64 },
-    /// Weight shape mismatch between ONNX model and target burn model.
+    /// ONNX 模型与目标 burn 模型之间的权重形状不匹配。
     #[error("shape mismatch for tensor '{name}': expected {expected:?}, got {actual:?}")]
     ShapeMismatch {
         name: String,
         expected: Vec<usize>,
         actual: Vec<i64>,
     },
-    /// Tensor dtype is not currently supported for loading.
+    /// 当前不支持加载该张量 dtype。
     #[error("unsupported ONNX tensor dtype for '{name}': {dtype:?}")]
     UnsupportedDtype { name: String, dtype: OnnxDtype },
-    /// Reserved for future builds that may gate an ONNX runtime surface.
+    /// 为未来可能启用 ONNX 运行时表面的构建保留。
     #[error("ONNX runtime not available")]
     RuntimeNotAvailable,
 }
 
-/// Mapping from ONNX weight names to burn module parameter paths.
+/// 从 ONNX 权重名到 burn 模块参数路径的映射。
 ///
-/// Similar to [`crate::keymap`] for safetensors, but handles the
-/// naming conventions used by ONNX exports.
+/// 类似于面向 safetensors 的 [`crate::keymap`]，但处理
+/// ONNX 导出所用的命名约定。
 #[derive(Debug, Clone, Default)]
 pub struct OnnxKeyMap {
-    /// Explicit key remappings: ONNX name -> burn path.
+    /// 显式键重映射：ONNX 名称 -> burn 路径。
     pub remappings: HashMap<String, String>,
-    /// Prefix to strip from ONNX tensor names.
+    /// 要从 ONNX 张量名中剥离的前缀。
     pub strip_prefix: Option<String>,
 }
 
 impl OnnxKeyMap {
-    /// Create a new empty key map.
+    /// 创建一个新的空键映射。
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Add a prefix to strip from all ONNX tensor names.
+    /// 添加要从所有 ONNX 张量名中剥离的前缀。
     pub fn with_strip_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.strip_prefix = Some(prefix.into());
         self
     }
 
-    /// Add an explicit remapping.
+    /// 添加一条显式重映射。
     pub fn with_remap(mut self, onnx_key: impl Into<String>, burn_key: impl Into<String>) -> Self {
         self.remappings.insert(onnx_key.into(), burn_key.into());
         self
     }
 
-    /// Map an ONNX tensor name to a burn parameter path.
+    /// 将 ONNX 张量名映射到 burn 参数路径。
     pub fn map_key(&self, onnx_key: &str) -> Option<String> {
         if let Some(mapped) = self.remappings.get(onnx_key) {
             return Some(mapped.clone());
@@ -168,20 +166,20 @@ impl OnnxKeyMap {
 }
 
 impl OnnxModelInfo {
-    /// Load model info from an ONNX file path.
+    /// 从 ONNX 文件路径加载模型信息。
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, OnnxError> {
         let proto = decode_model_from_path(path.as_ref())?;
         from_model_proto(&proto)
     }
 
-    /// Load model info from raw ONNX bytes.
+    /// 从原始 ONNX 字节加载模型信息。
     pub fn from_bytes(data: &[u8]) -> Result<Self, OnnxError> {
         let proto = decode_model(data)?;
         from_model_proto(&proto)
     }
 }
 
-/// Load ONNX initializers into the same checkpoint structure used for safetensors.
+/// 将 ONNX 初始化器加载到 safetensors 所用的相同检查点结构中。
 pub fn load_checkpoint(
     path: impl AsRef<Path>,
     key_map: &OnnxKeyMap,
@@ -191,7 +189,7 @@ pub fn load_checkpoint(
     load_checkpoint_from_proto(&proto, key_map, path.parent())
 }
 
-/// Load ONNX initializers from raw model bytes.
+/// 从原始模型字节加载 ONNX 初始化器。
 pub fn load_checkpoint_from_bytes(
     data: &[u8],
     key_map: &OnnxKeyMap,

@@ -1,11 +1,10 @@
-//! Shared token-sequence utilities for vision encoders.
+//! 视觉编码器共享的 token（词元）序列工具。
 
 use burn::prelude::*;
 
-/// Gather a subset of tokens from a `[batch, seq_len, embed_dim]` tensor by index.
+/// 按索引从 `[batch, seq_len, embed_dim]` 张量中收集一部分 token。
 ///
-/// Validates that all indices are within bounds, returning an empty token
-/// sequence when `indices` is empty.
+/// 校验所有索引均在范围内；当 `indices` 为空时返回空的 token 序列。
 pub(crate) fn gather_token_sequence<B: Backend>(
     tokens: Tensor<B, 3>,
     indices: &[usize],
@@ -17,8 +16,8 @@ pub(crate) fn gather_token_sequence<B: Backend>(
         return Tensor::zeros([batch, 0, embed_dim], &device);
     }
 
-    // Validate that all indices are within bounds before calling select(),
-    // which may panic or produce undefined results on out-of-range indices.
+    // 在调用 select() 之前校验所有索引均在范围内，
+    // select() 在索引越界时可能 panic 或产生未定义结果。
     for &idx in indices {
         assert!(
             idx < seq_len,

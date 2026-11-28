@@ -1,13 +1,13 @@
-//! Causal-JEPA training loop orchestration.
+//! 因果 JEPA（Causal-JEPA）训练循环编排。
 //!
-//! [`CausalJepaComponents`] implements the C-JEPA forward pass, which
-//! differs from the standard JEPA training loop in several ways:
+//! [`CausalJepaComponents`] 实现 C-JEPA 前向传播，它在几个方面
+//! 与标准 JEPA 训练循环不同：
 //!
-//! 1. **Frozen encoder** — no EMA updates, no gradient through backbone
-//! 2. **Object-level masking** — masks whole objects, not spatial patches
-//! 3. **Identity anchoring** — masked tokens carry identity from t=0
-//! 4. **Joint history + future MSE loss**
-//! 5. **Action/proprioception conditioning**
+//! 1. **冻结编码器** —— 不做 EMA 更新，梯度不流经骨干网络
+//! 2. **对象级掩码** —— 掩码整个对象，而非空间图块
+//! 3. **身份锚定** —— 被掩码的 token 携带来自 t=0 的身份信息
+//! 4. **联合历史 + 未来 MSE 损失**
+//! 5. **动作/本体感受条件化**
 //!
 //! ```text
 //! ┌────────────────────────────────────────────────────────────┐
@@ -22,8 +22,8 @@
 //! └────────────────────────────────────────────────────────────┘
 //! ```
 //!
-//! Reference: Nam et al. (2025), *Causal-JEPA: Learning World Models
-//! through Object-Level Latent Interventions*, §3.
+//! 参考文献：Nam 等（2025），*Causal-JEPA: Learning World Models
+//! through Object-Level Latent Interventions*，§3。
 
 use burn::nn::{Linear, LinearConfig};
 use burn::prelude::*;
@@ -34,27 +34,27 @@ use jepa_core::masking::MaskingStrategy;
 use jepa_core::types::{InputShape, MaskError, MaskSpec, Representation};
 
 // ---------------------------------------------------------------------------
-// Forward output
+// 前向输出
 // ---------------------------------------------------------------------------
 
-/// Output of the C-JEPA forward pass.
+/// C-JEPA 前向传播的输出。
 #[derive(Debug)]
 pub struct CausalJepaForwardOutput<B: Backend> {
-    /// History prediction loss (MSE on masked objects at observed timesteps).
+    /// 历史预测损失（观测时间步上被掩码对象的 MSE）。
     pub history_loss: Tensor<B, 1>,
-    /// Future prediction loss (MSE on masked objects at future timesteps).
+    /// 未来预测损失（未来时间步上被掩码对象的 MSE）。
     pub future_loss: Tensor<B, 1>,
-    /// Combined total loss: `history_loss + future_loss`.
+    /// 合并后的总损失：`history_loss + future_loss`。
     pub total_loss: Tensor<B, 1>,
-    /// The object mask used for this step.
+    /// 本步使用的对象掩码。
     pub mask: MaskSpec,
-    /// Predicted representations at target positions.
+    /// 目标位置处的预测表示。
     pub predicted: Representation<B>,
-    /// Actual target representations (from frozen encoder).
+    /// 实际的目标表示（来自冻结编码器）。
     pub target: Representation<B>,
 }
 
-/// Errors from the C-JEPA forward step.
+/// C-JEPA 前向步产生的错误。
 #[derive(Debug, thiserror::Error)]
 pub enum CausalJepaError {
     #[error(transparent)]
@@ -70,12 +70,12 @@ pub enum CausalJepaError {
 }
 
 // ---------------------------------------------------------------------------
-// C-JEPA training configuration
+// C-JEPA 训练配置
 // ---------------------------------------------------------------------------
 
-/// Configuration for C-JEPA training.
+/// C-JEPA 训练的配置。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_train::causal::CausalJepaConfig;
@@ -91,20 +91,20 @@ pub enum CausalJepaError {
 /// ```
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CausalJepaConfig {
-    /// Number of history frames (observed past).
+    /// 历史帧数量（已观测的过去）。
     pub num_history_frames: usize,
-    /// Number of future frames to predict.
+    /// 待预测的未来帧数量。
     pub num_future_frames: usize,
-    /// Object slot dimension.
+    /// 对象槽位维度。
     pub slot_dim: usize,
-    /// Identity embedding dimension (for masked token anchoring).
+    /// 身份嵌入维度（用于被掩码 token 的锚定）。
     pub identity_dim: usize,
-    /// Maximum number of temporal positions for temporal embeddings.
+    /// 时间嵌入的最大时间位置数。
     pub max_temporal_positions: usize,
 }
 
 impl CausalJepaConfig {
-    /// Validate the configuration.
+    /// 校验配置。
     pub fn validate(&self) -> Result<(), CausalJepaError> {
         let total = self.num_history_frames + self.num_future_frames;
         if total < 2 {
@@ -120,7 +120,7 @@ impl CausalJepaConfig {
         Ok(())
     }
 
-    /// Minimal test configuration.
+    /// 最小测试配置。
     pub fn tiny_test() -> Self {
         Self {
             num_history_frames: 2,
@@ -133,30 +133,30 @@ impl CausalJepaConfig {
 }
 
 // ---------------------------------------------------------------------------
-// C-JEPA Components
+// C-JEPA 组件
 // ---------------------------------------------------------------------------
 
-/// Bundles all C-JEPA components for a training step.
+/// 打包训练步所需的全部 C-JEPA 组件。
 ///
-/// Unlike [`JepaComponents`](crate::JepaComponents), this uses:
-/// - A frozen encoder (no EMA, no gradient through encoder)
-/// - Object-level masking (masks whole objects across time)
-/// - Identity anchoring (masked tokens get φ(z_t0) + temporal embedding)
-/// - Joint history + future MSE loss
+/// 与 [`JepaComponents`](crate::JepaComponents) 不同，本结构使用：
+/// - 冻结编码器（无 EMA，梯度不经过编码器）
+/// - 对象级掩码（在时间维度上掩码整个对象）
+/// - 身份锚定（被掩码的 token 获得 φ(z_t0) + 时间嵌入）
+/// - 联合历史 + 未来 MSE 损失
 ///
-/// The encoder is external — pre-encoded object slots are passed in directly.
+/// 编码器是外部的 —— 预先编码的对象槽位直接传入。
 pub struct CausalJepaComponents<'a, B, M>
 where
     B: Backend,
     M: MaskingStrategy,
 {
-    /// Masking strategy (typically [`ObjectMasking`](jepa_core::masking::ObjectMasking)).
+    /// 掩码策略（通常为 [`ObjectMasking`](jepa_core::masking::ObjectMasking)）。
     pub masking: &'a M,
-    /// Identity projection (φ in the paper): maps initial slot → identity token.
+    /// 身份投影（论文中的 φ）：将初始槽位映射为身份 token。
     pub identity_proj: &'a Linear<B>,
-    /// Temporal position embeddings. Shape: `[max_temporal_positions, identity_dim]`.
+    /// 时间位置嵌入。形状：`[max_temporal_positions, identity_dim]`。
     pub temporal_embeddings: &'a Tensor<B, 2>,
-    /// Configuration.
+    /// 配置。
     pub config: &'a CausalJepaConfig,
 }
 
@@ -165,20 +165,20 @@ where
     B: Backend,
     M: MaskingStrategy,
 {
-    /// Execute a C-JEPA forward step.
+    /// 执行一次 C-JEPA 前向步。
     ///
-    /// # Arguments
-    /// * `object_slots` - Object slots from frozen encoder. Shape: `[B, T, N_slots, slot_dim]`
-    ///   where T = num_history_frames + num_future_frames.
-    /// * `rng` - Random number generator for masking.
+    /// # 参数
+    /// * `object_slots` - 来自冻结编码器的对象槽位。形状：`[B, T, N_slots, slot_dim]`，
+    ///   其中 T = num_history_frames + num_future_frames。
+    /// * `rng` - 用于掩码的随机数生成器。
     ///
-    /// # Returns
-    /// Decomposed loss terms for backpropagation.
+    /// # 返回值
+    /// 用于反向传播的分解损失项。
     ///
     /// # Panics
     ///
-    /// Panics if the masking strategy produces an invalid mask. Use
-    /// [`try_forward_step`](Self::try_forward_step) for error handling.
+    /// 若掩码策略产生无效掩码则会 panic。如需错误处理，请使用
+    /// [`try_forward_step`](Self::try_forward_step)。
     pub fn forward_step(
         &self,
         object_slots: &Tensor<B, 4>,
@@ -189,7 +189,7 @@ where
         )
     }
 
-    /// Execute a C-JEPA forward step with error handling.
+    /// 带错误处理的 C-JEPA 前向步。
     pub fn try_forward_step(
         &self,
         object_slots: &Tensor<B, 4>,
@@ -201,7 +201,7 @@ where
         let num_history = self.config.num_history_frames.min(total_frames);
         let num_future = total_frames.saturating_sub(num_history);
 
-        // 1. Generate object mask (which slots are context vs target)
+        // 1. 生成对象掩码（确定哪些槽位为上下文、哪些为目标）
         let shape = InputShape::Image {
             height: 1,
             width: num_slots,
@@ -212,29 +212,29 @@ where
         let _num_ctx = mask.context_indices.len();
         let num_tgt = mask.target_indices.len();
 
-        // 2. Build context: visible slots across all frames
-        //    Shape: [B, T * _num_ctx, slot_dim]
-        //    (Available for a predictor transformer; not consumed by the
-        //    identity-only baseline loss computed below.)
+        // 2. 构建上下文：所有帧中的可见槽位
+        //    形状：[B, T * _num_ctx, slot_dim]
+        //    （可供预测器 Transformer 使用；下方的仅身份基线损失
+        //    并未使用它。）
         let _context_slots = gather_object_slots(object_slots, &mask.context_indices, &device);
 
-        // 3. Build identity tokens for masked objects
+        // 3. 为被掩码对象构建身份 token
         //    z̃_{i,t} = φ(z_{i,t=0}) + e_t
-        //    Shape: [B, T * num_tgt, slot_dim]
+        //    形状：[B, T * num_tgt, slot_dim]
         let identity_tokens =
             self.build_identity_tokens(object_slots, &mask.target_indices, total_frames, &device);
 
-        // 4. Build actual target representations (from frozen encoder)
+        // 4. 构建实际目标表示（来自冻结编码器）
         let target_slots = gather_object_slots(object_slots, &mask.target_indices, &device);
 
-        // 5. Compute MSE loss between identity tokens (predicted) and actual targets
-        //    In a full C-JEPA pipeline, a predictor transformer would run on
-        //    [context; identity_tokens] to produce predictions. Here we compute
-        //    the loss directly as a baseline for the training infrastructure.
+        // 5. 计算身份 token（预测值）与实际目标之间的 MSE 损失
+        //    在完整的 C-JEPA 流水线中，预测器 Transformer 会在
+        //    [context; identity_tokens] 上运行以生成预测。这里直接计算
+        //    该损失，作为训练基础设施的基线。
         let diff = identity_tokens.clone() - target_slots.clone();
         let mse = (diff.clone() * diff).mean();
 
-        // 6. Split loss into history and future components
+        // 6. 将损失拆分为历史与未来两部分
         let history_elements = batch * num_history * num_tgt * slot_dim;
         let future_elements = batch * num_future * num_tgt * slot_dim;
         let total_elements = history_elements + future_elements;
@@ -260,9 +260,9 @@ where
         })
     }
 
-    /// Build identity-anchored tokens for masked objects.
+    /// 为被掩码对象构建身份锚定 token。
     ///
-    /// For each masked object i at time t:
+    /// 对时间 t 处的每个被掩码对象 i：
     ///   z̃_{i,t} = φ(z_{i, t=0}) + temporal_embedding(t)
     fn build_identity_tokens(
         &self,
@@ -274,7 +274,7 @@ where
         let [batch, _, _, slot_dim] = object_slots.dims();
         let num_tgt = target_indices.len();
 
-        // Extract initial timestep slots for masked objects: [B, num_tgt, slot_dim]
+        // 提取被掩码对象在初始时间步的槽位：[B, num_tgt, slot_dim]
         let initial_frame =
             object_slots
                 .clone()
@@ -290,10 +290,10 @@ where
         }
         let initial_targets = Tensor::cat(initial_target_slots, 1); // [B, num_tgt, slot_dim]
 
-        // Apply identity projection: φ(z_t0)
+        // 应用身份投影：φ(z_t0)
         let identity = self.identity_proj.forward(initial_targets); // [B, num_tgt, identity_dim]
 
-        // Build temporal embeddings and tile across objects
+        // 构建时间嵌入并在对象维度上平铺（tile）
         let max_t = total_frames.min(self.config.max_temporal_positions);
         let mut tokens = Vec::with_capacity(total_frames);
         for t in 0..total_frames {
@@ -309,19 +309,19 @@ where
             tokens.push(identity.clone() + t_emb);
         }
 
-        // Flatten: [B, T * num_tgt, identity_dim]
+        // 展平：[B, T * num_tgt, identity_dim]
         Tensor::cat(tokens, 1)
     }
 }
 
-/// Gather specific object slots across all frames.
+/// 在所有帧中收集指定的对象槽位。
 ///
-/// # Arguments
-/// * `object_slots` - Shape: `[B, T, N_slots, D]`
-/// * `indices` - Which slots to gather
+/// # 参数
+/// * `object_slots` - 形状：`[B, T, N_slots, D]`
+/// * `indices` - 要收集的槽位
 ///
-/// # Returns
-/// Shape: `[B, T * len(indices), D]`
+/// # 返回值
+/// 形状：`[B, T * len(indices), D]`
 fn gather_object_slots<B: Backend>(
     object_slots: &Tensor<B, 4>,
     indices: &[usize],
@@ -330,12 +330,12 @@ fn gather_object_slots<B: Backend>(
     let [batch, total_frames, num_slots, slot_dim] = object_slots.dims();
     let num_selected = indices.len();
 
-    // Flatten temporal dimension: [B, T * N_slots, D]
+    // 展平时间维度：[B, T * N_slots, D]
     let flat = object_slots
         .clone()
         .reshape([batch, total_frames * num_slots, slot_dim]);
 
-    // Build gathered index list: for each frame, select the specified slots
+    // 构建收集索引列表：对每一帧选择指定的槽位
     let mut gathered_indices = Vec::with_capacity(total_frames * num_selected);
     for t in 0..total_frames {
         for &idx in indices {
@@ -343,7 +343,7 @@ fn gather_object_slots<B: Backend>(
         }
     }
 
-    // Gather using select
+    // 使用 select 进行收集
     let index_data: Vec<i64> = gathered_indices.iter().map(|&i| i as i64).collect();
     let index_tensor = Tensor::<B, 1, Int>::from_ints(
         TensorData::new(index_data, [gathered_indices.len()]),
@@ -353,12 +353,12 @@ fn gather_object_slots<B: Backend>(
     flat.select(1, index_tensor) // [B, T * num_selected, D]
 }
 
-/// Create sinusoidal temporal position embeddings.
+/// 创建正弦时间位置嵌入。
 ///
-/// # Arguments
-/// * `max_positions` - Maximum number of temporal positions
-/// * `dim` - Embedding dimension
-/// * `device` - Device to create the tensor on
+/// # 参数
+/// * `max_positions` - 最大时间位置数
+/// * `dim` - 嵌入维度
+/// * `device` - 在其上创建张量的设备
 pub fn sinusoidal_temporal_embeddings<B: Backend>(
     max_positions: usize,
     dim: usize,
@@ -379,14 +379,13 @@ pub fn sinusoidal_temporal_embeddings<B: Backend>(
     Tensor::from_floats(TensorData::new(data, [max_positions, dim]), device)
 }
 
-/// Initialize C-JEPA training components on a device.
+/// 在设备上初始化 C-JEPA 训练组件。
 ///
-/// Creates the identity projection and temporal embeddings needed by
-/// [`CausalJepaComponents`].
+/// 创建 [`CausalJepaComponents`] 所需的身份投影与时间嵌入。
 ///
-/// # Returns
-/// `(identity_proj, temporal_embeddings)` ready to be borrowed by
-/// `CausalJepaComponents`.
+/// # 返回值
+/// `(identity_proj, temporal_embeddings)`，可直接借给
+/// `CausalJepaComponents`。
 pub fn init_causal_jepa_params<B: Backend>(
     config: &CausalJepaConfig,
     device: &B::Device,
@@ -401,7 +400,7 @@ pub fn init_causal_jepa_params<B: Backend>(
 }
 
 // ---------------------------------------------------------------------------
-// Tests
+// 测试
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -428,7 +427,7 @@ mod tests {
         let config = CausalJepaConfig::tiny_test();
         assert!(config.validate().is_ok());
 
-        // Too few frames
+        // 帧数过少
         let bad = CausalJepaConfig {
             num_history_frames: 1,
             num_future_frames: 0,
@@ -455,7 +454,7 @@ mod tests {
             &device(),
         );
         let result = gather_object_slots(&slots, &[1, 3], &device());
-        // 3 frames × 2 selected = 6
+        // 3 帧 × 2 个选中 = 6
         assert_eq!(result.dims(), [2, 6, 8]);
     }
 
@@ -477,7 +476,7 @@ mod tests {
             config: &config,
         };
 
-        // 3 frames, 4 slots, slot_dim=16
+        // 3 帧、4 个槽位、slot_dim=16
         let object_slots: Tensor<TestBackend, 4> = Tensor::random(
             [2, 3, 4, 16],
             burn::tensor::Distribution::Normal(0.0, 0.5),
@@ -486,7 +485,7 @@ mod tests {
 
         let output = components.forward_step(&object_slots, &mut rng(42));
 
-        // Losses should be finite and non-negative
+        // 损失应为有限值且非负
         let h: f32 = output.history_loss.into_scalar().elem();
         let f: f32 = output.future_loss.into_scalar().elem();
         let t: f32 = output.total_loss.into_scalar().elem();
@@ -496,7 +495,7 @@ mod tests {
         assert!(t.is_finite(), "total loss should be finite: {t}");
         assert!(t >= 0.0, "total loss should be non-negative: {t}");
 
-        // Mask should be valid
+        // 掩码应有效
         assert!(output.mask.validate().is_ok());
     }
 
@@ -550,7 +549,7 @@ mod tests {
         let output = components.forward_step(&object_slots, &mut rng(42));
 
         let num_tgt = output.mask.target_indices.len();
-        // predicted and target should have matching shapes
+        // predicted 与 target 应具有匹配的形状
         assert_eq!(output.predicted.batch_size(), batch);
         assert_eq!(output.target.batch_size(), batch);
         assert_eq!(output.predicted.seq_len(), output.target.seq_len());
@@ -614,8 +613,8 @@ mod tests {
         let out1 = components.forward_step(&slots, &mut rng(42));
         let out2 = components.forward_step(&slots, &mut rng(99));
 
-        // With 6 slots and mask_range (1,3), different seeds should give different masks
-        // (not guaranteed but very likely)
+        // 在 6 个槽位、mask_range (1,3) 的情况下，不同随机种子应产生不同的掩码
+        // （并非必然，但可能性很大）
         assert_ne!(
             out1.mask.target_indices, out2.mask.target_indices,
             "different seeds should typically produce different masks"
@@ -627,10 +626,10 @@ mod tests {
         let config = CausalJepaConfig::tiny_test();
         let (proj, emb) = init_causal_jepa_params::<TestBackend>(&config, &device());
 
-        // Check temporal embeddings shape
+        // 检查时间嵌入的形状
         assert_eq!(emb.dims(), [8, 16]); // max_temporal_positions × identity_dim
 
-        // Check projection works
+        // 检查投影是否正常工作
         let input: Tensor<TestBackend, 3> = Tensor::zeros([1, 4, 16], &device());
         let output = proj.forward(input);
         assert_eq!(output.dims(), [1, 4, 16]); // identity_dim = slot_dim = 16

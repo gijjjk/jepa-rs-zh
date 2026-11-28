@@ -1,11 +1,11 @@
-//! End-to-end ONNX inference example for JEPA models.
+//! JEPA 模型的端到端 ONNX 推理示例。
 //!
-//! Demonstrates loading a pre-exported ONNX model and running inference
-//! to extract image representations using the tract inference engine.
+//! 演示使用 tract 推理引擎加载预先导出的 ONNX 模型，并运行推理
+//! 以提取图像表示。
 //!
-//! ## Prerequisites
+//! ## 前置条件
 //!
-//! Export an I-JEPA model to ONNX first:
+//! 首先将 I-JEPA 模型导出为 ONNX：
 //! ```bash
 //! # Option 1: Create a tiny test model (no GPU or pretrained weights needed)
 //! python scripts/export_ijepa_onnx.py --tiny-test
@@ -14,7 +14,7 @@
 //! python scripts/export_ijepa_onnx.py --model vit_h14
 //! ```
 //!
-//! ## Run
+//! ## 运行
 //!
 //! ```bash
 //! cargo run -p jepa-compat --example onnx_inference -- ijepa_tiny_test.onnx
@@ -43,7 +43,7 @@ fn main() {
 
     println!("=== JEPA ONNX Inference ===\n");
 
-    // Step 1: Inspect the model
+    // 步骤 1：检查模型
     println!("Loading model: {}", model_path);
     let info = runtime::inspect_model(model_path).unwrap_or_else(|e| {
         eprintln!("Failed to inspect model: {e}");
@@ -56,10 +56,10 @@ fn main() {
         return;
     }
 
-    // Step 2: Create inference session
+    // 步骤 2：创建推理会话
     println!("Creating inference session...");
     let session = OnnxSession::from_path(model_path).unwrap_or_else(|e| {
-        // If the model has dynamic shapes, try with a fixed input shape
+        // 若模型具有动态形状，则尝试使用固定输入形状
         eprintln!("Direct load failed ({e}), trying with fixed input shape...");
         let input = &info.inputs[0];
         let shape: Vec<usize> = input
@@ -74,7 +74,7 @@ fn main() {
     });
     println!("Session created successfully\n");
 
-    // Step 3: Prepare input
+    // 步骤 3：准备输入
     let input_info = &info.inputs[0];
     let input_shape: Vec<usize> = input_info
         .shape
@@ -86,20 +86,20 @@ fn main() {
     println!("Input shape: {:?}", input_shape);
     println!("Input size: {} elements", input_size);
 
-    // Create a synthetic input (in practice, this would be a real image)
-    // Using ImageNet normalization: mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]
+    // 创建合成输入（实际使用时这里会是真实图像）
+    // 使用 ImageNet 归一化：mean=[0.485, 0.456, 0.406]，std=[0.229, 0.224, 0.225]
     let input_data: Vec<f32> = (0..input_size)
         .map(|i| {
             let channel = (i / (input_shape[2] * input_shape[3])) % input_shape[1];
             let means = [0.485f32, 0.456, 0.406];
             let stds = [0.229f32, 0.224, 0.225];
-            // Normalized zero image
+            // 归一化后的零图像
             -means[channel % 3] / stds[channel % 3]
         })
         .collect();
     println!("Created synthetic input (normalized zero image)\n");
 
-    // Step 4: Run inference
+    // 步骤 4：运行推理
     println!("Running inference...");
     let start = std::time::Instant::now();
     let output = session
@@ -115,13 +115,13 @@ fn main() {
     println!("Inference time: {:.2}ms", elapsed.as_secs_f64() * 1000.0);
     println!();
 
-    // Step 5: Analyze output
+    // 步骤 5：分析输出
     if let Some((data, tokens, embed_dim)) = output.as_token_embeddings() {
         println!("Representations:");
         println!("  Tokens: {}", tokens);
         println!("  Embedding dim: {}", embed_dim);
 
-        // Compute basic stats
+        // 计算基本统计量
         let mean: f32 = data.iter().sum::<f32>() / data.len() as f32;
         let variance: f32 =
             data.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / data.len() as f32;
@@ -133,7 +133,7 @@ fn main() {
         println!("  Min:  {:.6}", min);
         println!("  Max:  {:.6}", max);
 
-        // Show first few token embeddings
+        // 显示前几个 token（词元）嵌入
         println!("\n  First 3 token embeddings (first 5 dims):");
         for t in 0..tokens.min(3) {
             let start = t * embed_dim;

@@ -1,38 +1,36 @@
-//! Semantic tensor wrappers and core data types for JEPA.
+//! JEPA 的语义张量包装类型与核心数据类型。
 //!
-//! | Type | Shape | Role |
+//! | 类型 | 形状 | 作用 |
 //! |------|-------|------|
-//! | [`Representation`] | `[B, S, D]` | Encoder/predictor output with optional validity mask |
-//! | [`Energy`] | `[1]` | Scalar distance in representation space (lower = better) |
-//! | [`MaskSpec`] | — | Disjoint context/target index partition |
-//! | [`InputShape`] | — | 2-D image or 3-D video patch grid dimensions |
-//! | [`MaskError`] | — | Validation errors for [`MaskSpec`] |
+//! | [`Representation`] | `[B, S, D]` | 编码器/预测器输出，可带有效性掩码 |
+//! | [`Energy`] | `[1]` | 表示空间中的标量距离（越低越好） |
+//! | [`MaskSpec`] | — | 互不相交的上下文/目标索引划分 |
+//! | [`InputShape`] | — | 二维图像或三维视频的图块（patch）网格维度 |
+//! | [`MaskError`] | — | [`MaskSpec`] 的校验错误 |
 //!
-//! All tensor-bearing types are generic over `B: Backend`.
+//! 所有承载张量的类型均对 `B: Backend` 泛型化。
 
 use burn::tensor::{backend::Backend, Int, Tensor, TensorData};
 
-/// A representation produced by an encoder.
+/// 由编码器产生的表示。
 ///
-/// Wraps a tensor with semantic meaning. A representation is the compressed,
-/// abstract form of an input that captures essential features while discarding
-/// irrelevant details.
+/// 为张量赋予语义。表示是输入的压缩、抽象形式，在保留关键特征的同时丢弃
+/// 无关细节。
 ///
-/// Shape: `[batch_size, sequence_length, embed_dim]`
+/// 形状：`[batch_size, sequence_length, embed_dim]`
 ///
-/// An optional mask tensor indicates which positions are valid,
-/// enabling variable-length sequences and masked operations.
+/// 可选的掩码张量指示哪些位置有效，从而支持变长序列与掩码操作。
 #[derive(Debug, Clone)]
 pub struct Representation<B: Backend> {
-    /// The embedding tensor. Shape: `[batch, seq_len, embed_dim]`
+    /// 嵌入张量。形状：`[batch, seq_len, embed_dim]`
     pub embeddings: Tensor<B, 3>,
-    /// Optional mask indicating which positions are valid.
-    /// Shape: `[batch, seq_len]`. A value of 1.0 means valid, 0.0 means padding.
+    /// 可选掩码，指示哪些位置有效。
+    /// 形状：`[batch, seq_len]`。值为 1.0 表示有效，0.0 表示填充。
     pub mask: Option<Tensor<B, 2>>,
 }
 
 impl<B: Backend> Representation<B> {
-    /// Create a new representation from a tensor (no mask).
+    /// 从张量创建新的表示（不带掩码）。
     pub fn new(embeddings: Tensor<B, 3>) -> Self {
         Self {
             embeddings,
@@ -40,11 +38,11 @@ impl<B: Backend> Representation<B> {
         }
     }
 
-    /// Create a new representation with an explicit validity mask.
+    /// 创建带显式有效性掩码的新表示。
     ///
-    /// # Arguments
-    /// * `embeddings` - The embedding tensor. Shape: `[batch, seq_len, embed_dim]`
-    /// * `mask` - Validity mask. Shape: `[batch, seq_len]`. 1.0 = valid, 0.0 = padding.
+    /// # 参数
+    /// * `embeddings` - 嵌入张量。形状：`[batch, seq_len, embed_dim]`
+    /// * `mask` - 有效性掩码。形状：`[batch, seq_len]`。1.0 = 有效，0.0 = 填充。
     pub fn with_mask(embeddings: Tensor<B, 3>, mask: Tensor<B, 2>) -> Self {
         Self {
             embeddings,
@@ -52,13 +50,13 @@ impl<B: Backend> Representation<B> {
         }
     }
 
-    /// Create a random representation for testing.
+    /// 创建用于测试的随机表示。
     ///
-    /// Generates embeddings drawn from a standard normal distribution N(0, 1).
+    /// 生成的嵌入服从标准正态分布 N(0, 1)。
     ///
-    /// # Arguments
+    /// # 参数
     /// * `shape` - `[batch, seq_len, embed_dim]`
-    /// * `device` - The device to create the tensor on
+    /// * `device` - 用于创建张量的设备
     pub fn random(shape: [usize; 3], device: &B::Device) -> Self {
         Self {
             embeddings: Tensor::random(shape, burn::tensor::Distribution::Normal(0.0, 1.0), device),
@@ -66,11 +64,11 @@ impl<B: Backend> Representation<B> {
         }
     }
 
-    /// Create a zero-filled representation for testing.
+    /// 创建用于测试的全零表示。
     ///
-    /// # Arguments
+    /// # 参数
     /// * `shape` - `[batch, seq_len, embed_dim]`
-    /// * `device` - The device to create the tensor on
+    /// * `device` - 用于创建张量的设备
     pub fn zeros(shape: [usize; 3], device: &B::Device) -> Self {
         Self {
             embeddings: Tensor::zeros(shape, device),
@@ -78,40 +76,38 @@ impl<B: Backend> Representation<B> {
         }
     }
 
-    /// Returns `true` if this representation has a validity mask.
+    /// 若该表示带有有效性掩码，则返回 `true`。
     pub fn has_mask(&self) -> bool {
         self.mask.is_some()
     }
 
-    /// Get the batch size.
+    /// 获取批大小。
     pub fn batch_size(&self) -> usize {
         self.embeddings.dims()[0]
     }
 
-    /// Get the sequence length (number of tokens/patches).
+    /// 获取序列长度（token/图块的数量）。
     pub fn seq_len(&self) -> usize {
         self.embeddings.dims()[1]
     }
 
-    /// Get the embedding dimension.
+    /// 获取嵌入维度。
     pub fn embed_dim(&self) -> usize {
         self.embeddings.dims()[2]
     }
 
-    /// Gather tokens at the given sequence indices from each batch element.
+    /// 从每个批次元素中按给定序列索引收集 token。
     ///
-    /// Extracts a subset of tokens by index, producing a new representation
-    /// with `seq_len = indices.len()`. This is used to extract context or
-    /// target tokens according to a [`MaskSpec`].
+    /// 按索引提取 token 子集，生成 `seq_len = indices.len()` 的新表示。用于
+    /// 依据 [`MaskSpec`] 提取上下文或目标 token。
     ///
-    /// # Arguments
-    /// * `indices` - Token indices to gather. Must all be < `self.seq_len()`.
+    /// # 参数
+    /// * `indices` - 要收集的 token 索引。必须全部小于 `self.seq_len()`。
     ///
-    /// # Returns
-    /// A new representation with shape `[batch, indices.len(), embed_dim]`.
+    /// # 返回值
+    /// 形状为 `[batch, indices.len(), embed_dim]` 的新表示。
     ///
-    /// If the source representation carries a validity mask, the gathered
-    /// representation preserves the corresponding mask entries.
+    /// 若源表示带有有效性掩码，则收集后的表示会保留对应的掩码条目。
     pub fn gather(&self, indices: &[usize]) -> Self {
         let [batch, _seq_len, embed_dim] = self.embeddings.dims();
         let num_indices = indices.len();
@@ -140,36 +136,36 @@ impl<B: Backend> Representation<B> {
     }
 }
 
-/// Energy scalar measuring compatibility between two representations.
+/// 度量两个表示之间相容性的能量标量。
 ///
-/// Lower energy indicates higher compatibility (better prediction).
-/// This is the core quantity that JEPA training minimizes.
+/// 能量越低表示相容性越高（预测越好）。
+/// 这是 JEPA 训练所最小化的核心量。
 #[derive(Debug, Clone)]
 pub struct Energy<B: Backend> {
-    /// The energy value. Shape: scalar `[1]`
+    /// 能量值。形状：标量 `[1]`
     pub value: Tensor<B, 1>,
 }
 
-/// Specification of which tokens are context (visible) vs target (hidden).
+/// 规定哪些 token 属于上下文（可见）以及哪些属于目标（隐藏）。
 ///
-/// Generated by a [`MaskingStrategy`](crate::masking::MaskingStrategy) and consumed by the training loop
-/// to split the input into context and prediction targets.
+/// 由 [`MaskingStrategy`](crate::masking::MaskingStrategy) 生成，并由训练循环消费，
+/// 以将输入划分为上下文与预测目标。
 #[derive(Debug, Clone)]
 pub struct MaskSpec {
-    /// Indices of context (visible) tokens.
+    /// 上下文（可见）token 的索引。
     pub context_indices: Vec<usize>,
-    /// Indices of target (hidden) tokens to predict.
+    /// 待预测的目标（隐藏）token 的索引。
     pub target_indices: Vec<usize>,
-    /// Total number of tokens in the input.
+    /// 输入中的 token 总数。
     pub total_tokens: usize,
 }
 
 impl MaskSpec {
-    /// Verify that the mask is well-formed.
+    /// 校验掩码格式是否正确。
     pub fn validate(&self) -> Result<(), MaskError> {
         use std::collections::HashSet;
 
-        // No empty partitions
+        // 不允许空分区
         if self.context_indices.is_empty() {
             return Err(MaskError::EmptyContext);
         }
@@ -177,7 +173,7 @@ impl MaskSpec {
             return Err(MaskError::EmptyTarget);
         }
 
-        // No duplicates
+        // 不允许重复索引
         let mut seen = HashSet::with_capacity(self.total_tokens);
         for &idx in self
             .context_indices
@@ -198,9 +194,9 @@ impl MaskSpec {
         Ok(())
     }
 
-    /// Fraction of tokens masked as targets.
+    /// 被掩码为目标 token 的比例。
     ///
-    /// Returns 0.0 if `total_tokens` is zero (avoids division by zero).
+    /// 若 `total_tokens` 为零则返回 0.0（避免除零）。
     pub fn mask_ratio(&self) -> f64 {
         if self.total_tokens == 0 {
             return 0.0;
@@ -209,7 +205,7 @@ impl MaskSpec {
     }
 }
 
-/// Errors related to mask validation.
+/// 与掩码校验相关的错误。
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum MaskError {
     #[error("context indices are empty, need at least one visible token")]
@@ -222,29 +218,29 @@ pub enum MaskError {
     DuplicateIndex(usize),
 }
 
-/// Shape of the input to a masking strategy.
+/// 掩码策略的输入形状。
 #[derive(Debug, Clone)]
 pub enum InputShape {
-    /// 2D grid of patches (for images).
+    /// 图块（patch）的二维网格（用于图像）。
     Image {
-        /// Number of patch rows.
+        /// 图块行数。
         height: usize,
-        /// Number of patch columns.
+        /// 图块列数。
         width: usize,
     },
-    /// 3D grid of tubelets (for video).
+    /// tubelet 的三维网格（用于视频）。
     Video {
-        /// Number of temporal positions.
+        /// 时间位置的数量。
         frames: usize,
-        /// Number of patch rows per frame.
+        /// 每帧的图块行数。
         height: usize,
-        /// Number of patch columns per frame.
+        /// 每帧的图块列数。
         width: usize,
     },
 }
 
 impl InputShape {
-    /// Total number of tokens.
+    /// token 总数。
     pub fn total_tokens(&self) -> usize {
         match self {
             InputShape::Image { height, width } => height * width,
@@ -271,10 +267,10 @@ mod tests {
 
     #[test]
     fn test_representation_gather_selects_correct_tokens() {
-        // Create representation with known values: token i has all values = i
+        // 创建具有已知值的表示：token i 的所有值均为 i
         let data: Vec<f32> = (0..12)
             .map(|i| {
-                let token = i / 4; // 3 tokens, embed_dim=4
+                let token = i / 4; // 3 个 token，embed_dim=4
                 token as f32
             })
             .collect();
@@ -284,14 +280,14 @@ mod tests {
         );
         let repr = Representation::new(tensor);
 
-        // Gather tokens 0 and 2 (skip token 1)
+        // 收集 token 0 和 2（跳过 token 1）
         let gathered = repr.gather(&[0, 2]);
         assert_eq!(gathered.batch_size(), 1);
         assert_eq!(gathered.seq_len(), 2);
         assert_eq!(gathered.embed_dim(), 4);
 
         let vals: Vec<f32> = gathered.embeddings.into_data().to_vec().unwrap();
-        // Token 0 has all 0.0, token 2 has all 2.0
+        // token 0 的所有值为 0.0，token 2 的所有值为 2.0
         assert!((vals[0] - 0.0).abs() < 1e-6);
         assert!((vals[4] - 2.0).abs() < 1e-6);
     }
@@ -338,7 +334,7 @@ mod tests {
         assert_eq!(repr.seq_len(), 8);
         assert_eq!(repr.embed_dim(), 16);
         assert!(!repr.has_mask());
-        // Should have non-zero values (random)
+        // 应包含非零值（随机）
         let sum: f32 = repr.embeddings.abs().sum().into_scalar().elem();
         assert!(
             sum > 0.0,
@@ -438,7 +434,7 @@ mod tests {
             target_indices: vec![],
             total_tokens: 0,
         };
-        // Should return 0.0 instead of NaN/panic
+        // 应返回 0.0，而非 NaN/panic
         assert_eq!(mask.mask_ratio(), 0.0);
     }
 

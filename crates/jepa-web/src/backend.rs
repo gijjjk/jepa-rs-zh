@@ -1,29 +1,29 @@
-//! Backend type aliases and device initialization for browser execution.
+//! 用于浏览器执行的后端（backend）类型别名与设备初始化。
 //!
-//! Provides two backend configurations:
-//! - `WebBackend`: GPU-accelerated via `Autodiff<Wgpu>` (WebGPU)
-//! - `CpuBackend`: CPU fallback via `Autodiff<NdArray<f32>>`
+//! 提供两种后端配置：
+//! - `WebBackend`：通过 `Autodiff<Wgpu>`（WebGPU）进行 GPU 加速
+//! - `CpuBackend`：通过 `Autodiff<NdArray<f32>>` 的 CPU 回退（fallback）
 //!
-//! The current exported demo uses `CpuBackend` for deterministic browser and
-//! test behavior. `WebBackend` remains available for future runtime-selection
-//! work once the WebGPU path is verified end to end.
+//! 当前导出的演示使用 `CpuBackend`，以确保浏览器与测试行为具有确定性。
+//! `WebBackend` 仍可供未来的运行时选择功能使用，
+//! 待 WebGPU 路径完成端到端验证之后即可启用。
 
 use burn::backend::Autodiff;
 use burn_ndarray::NdArray;
 use burn_wgpu::Wgpu;
 
-/// GPU-accelerated backend kept for future WebGPU runtime selection.
+/// 为未来 WebGPU 运行时选择保留的 GPU 加速后端。
 pub type WebBackend = Autodiff<Wgpu>;
 
-/// CPU fallback backend for browsers without WebGPU support.
+/// 适用于不支持 WebGPU 的浏览器的 CPU 回退后端。
 pub type CpuBackend = Autodiff<NdArray<f32>>;
 
-/// Device handle for the CPU fallback backend.
+/// CPU 回退后端的设备句柄。
 pub const CPU_DEVICE: burn_ndarray::NdArrayDevice = burn_ndarray::NdArrayDevice::Cpu;
 
-/// Initialize the default WGPU device for use in the browser.
+/// 初始化供浏览器使用的默认 WGPU 设备。
 ///
-/// This creates a `WgpuDevice` that maps to the browser's WebGPU adapter.
+/// 该函数创建一个映射到浏览器 WebGPU 适配器的 `WgpuDevice`。
 pub fn wgpu_device() -> burn_wgpu::WgpuDevice {
     burn_wgpu::WgpuDevice::DefaultDevice
 }

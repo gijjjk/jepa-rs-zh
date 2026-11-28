@@ -1,9 +1,8 @@
-//! World model planning via rollout and plan evaluation.
+//! 通过推演（rollout）与计划评估进行世界模型规划。
 //!
-//! Uses the **Cross-Entropy Method (CEM)** (Rubinstein & Kroese, 2004) —
-//! a derivative-free optimizer that iteratively samples action sequences,
-//! evaluates them via world model rollout, and refits the sampling
-//! distribution to the top-*k* elite candidates.
+//! 使用 **交叉熵方法（CEM，Cross-Entropy Method）**（Rubinstein & Kroese，2004）——
+//! 一种无导数优化器（optimizer），它迭代采样动作序列，通过世界模型推演对其进行评估，
+//! 并将采样分布重新拟合到前 *k* 个精英候选。
 //!
 //! ```text
 //! repeat for N iterations:
@@ -21,25 +20,25 @@ use jepa_core::types::{Energy, Representation};
 
 use crate::action::{Action, ActionConditionedPredictor};
 
-/// Cost function for evaluating trajectories.
+/// 用于评估轨迹的代价函数。
 ///
-/// Measures how far a trajectory's final state is from a goal state.
+/// 度量轨迹最终状态与目标状态之间的距离。
 pub trait CostFunction<B: Backend> {
-    /// Compute the cost of a trajectory relative to a goal.
+    /// 计算轨迹相对于目标的代价。
     ///
-    /// # Arguments
-    /// * `trajectory` - Sequence of state representations (must be non-empty)
-    /// * `goal` - Goal state representation
+    /// # 参数
+    /// * `trajectory` - 状态表示序列（必须非空）
+    /// * `goal` - 目标状态表示
     ///
-    /// # Panics
-    /// Implementations may panic if `trajectory` is empty.
+    /// # Panics（恐慌）
+    /// 若 `trajectory` 为空，实现可能会恐慌。
     ///
-    /// # Returns
-    /// Cost as an energy value (lower = better)
+    /// # 返回
+    /// 以能量值表示的代价（越低越好）
     fn total_cost(&self, trajectory: &[Representation<B>], goal: &Representation<B>) -> Energy<B>;
 }
 
-/// Errors from planning and cost evaluation helpers.
+/// 规划与代价评估辅助函数产生的错误。
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum PlanningError {
     #[error("trajectory must not be empty")]
@@ -56,9 +55,9 @@ pub enum PlanningError {
     ZeroActionDim(usize),
 }
 
-/// L2 cost: distance between final state and goal in representation space.
+/// L2 代价：表示空间中最终状态与目标之间的距离。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use burn::prelude::*;
@@ -83,7 +82,7 @@ pub enum PlanningError {
 pub struct L2Cost;
 
 impl L2Cost {
-    /// Fallible cost evaluation for caller-controlled trajectories.
+    /// 面向调用者控制轨迹的可失败代价评估。
     pub fn try_total_cost<B: Backend>(
         &self,
         trajectory: &[Representation<B>],
@@ -102,31 +101,31 @@ impl L2Cost {
 }
 
 impl<B: Backend> CostFunction<B> for L2Cost {
-    /// # Panics
+    /// # Panics（恐慌）
     ///
-    /// Panics if `trajectory` is empty. Use [`L2Cost::try_total_cost`] when
-    /// the caller controls the trajectory contents.
+    /// 若 `trajectory` 为空则会恐慌。当调用者控制轨迹内容时，
+    /// 请使用 [`L2Cost::try_total_cost`]。
     fn total_cost(&self, trajectory: &[Representation<B>], goal: &Representation<B>) -> Energy<B> {
         self.try_total_cost(trajectory, goal)
             .expect("CostFunction::total_cost requires a non-empty trajectory; use try_total_cost for error handling")
     }
 }
 
-/// World model that can simulate trajectories and evaluate plans.
+/// 可模拟轨迹并评估计划的世界模型。
 ///
-/// Combines a dynamics model and cost function for model-based planning.
-/// The encoder is external — state representations are passed in directly.
+/// 结合动力学模型和代价函数，用于基于模型的规划。
+/// 编码器是外部的 —— 状态表示直接传入。
 pub struct WorldModel<B: Backend, D: ActionConditionedPredictor<B>, C: CostFunction<B>> {
-    /// Dynamics model: predicts next state given current state and action.
+    /// 动力学模型：在给定当前状态和动作的情况下预测下一状态。
     pub dynamics: D,
-    /// Cost function: evaluates how close a trajectory gets to the goal.
+    /// 代价函数：评估轨迹接近目标的程度。
     pub cost: C,
-    /// Phantom to hold backend type.
+    /// 用于持有后端类型的 Phantom。
     _backend: std::marker::PhantomData<B>,
 }
 
 impl<B: Backend, D: ActionConditionedPredictor<B>, C: CostFunction<B>> WorldModel<B, D, C> {
-    /// Create a new world model.
+    /// 创建新的世界模型。
     pub fn new(dynamics: D, cost: C) -> Self {
         Self {
             dynamics,
@@ -135,16 +134,16 @@ impl<B: Backend, D: ActionConditionedPredictor<B>, C: CostFunction<B>> WorldMode
         }
     }
 
-    /// Simulate a sequence of actions starting from an initial state.
+    /// 从初始状态开始模拟一系列动作。
     ///
-    /// Returns the full trajectory including the initial state.
+    /// 返回包含初始状态的完整轨迹。
     ///
-    /// # Arguments
-    /// * `initial_state` - Starting state representation
-    /// * `actions` - Sequence of actions to simulate
+    /// # 参数
+    /// * `initial_state` - 起始状态表示
+    /// * `actions` - 要模拟的动作序列
     ///
-    /// # Returns
-    /// Trajectory of `len(actions) + 1` states (initial + predicted)
+    /// # 返回
+    /// 包含 `len(actions) + 1` 个状态（初始 + 预测）的轨迹
     pub fn rollout(
         &self,
         initial_state: &Representation<B>,
@@ -154,7 +153,7 @@ impl<B: Backend, D: ActionConditionedPredictor<B>, C: CostFunction<B>> WorldMode
         states.push(initial_state.clone());
 
         for action in actions {
-            // Safety: states is non-empty — we pushed initial_state above and push each iteration
+            // 安全性：states 非空 —— 我们在上方推入了 initial_state，并在每次迭代中推入
             let next = self
                 .dynamics
                 .predict_next_state(states.last().expect("states is non-empty"), action);
@@ -164,15 +163,15 @@ impl<B: Backend, D: ActionConditionedPredictor<B>, C: CostFunction<B>> WorldMode
         states
     }
 
-    /// Evaluate a plan by computing its total cost relative to a goal.
+    /// 通过计算计划相对于目标的总代价来评估计划。
     ///
-    /// # Arguments
-    /// * `initial_state` - Starting state
-    /// * `actions` - Sequence of actions (the plan)
-    /// * `goal` - Goal state to reach
+    /// # 参数
+    /// * `initial_state` - 起始状态
+    /// * `actions` - 动作序列（即计划）
+    /// * `goal` - 要到达的目标状态
     ///
-    /// # Returns
-    /// Cost of the plan (lower = better)
+    /// # 返回
+    /// 计划的代价（越低越好）
     pub fn evaluate_plan(
         &self,
         initial_state: &Representation<B>,
@@ -184,9 +183,9 @@ impl<B: Backend, D: ActionConditionedPredictor<B>, C: CostFunction<B>> WorldMode
     }
 }
 
-/// Configuration for the random-shooting planner (CEM-style).
+/// 随机打靶规划器（CEM 风格）的配置。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_world::planner::RandomShootingConfig;
@@ -205,13 +204,13 @@ impl<B: Backend, D: ActionConditionedPredictor<B>, C: CostFunction<B>> WorldMode
 /// ```
 #[derive(Debug, Clone)]
 pub struct RandomShootingConfig {
-    /// Number of candidate action sequences to sample per iteration.
+    /// 每次迭代采样的候选动作序列数量。
     pub num_candidates: usize,
-    /// Number of optimization iterations.
+    /// 优化迭代次数。
     pub num_iterations: usize,
-    /// Number of top candidates to keep (elite set) for refining the distribution.
+    /// 为精炼分布而保留的顶级候选数量（精英集）。
     pub num_elites: usize,
-    /// Initial standard deviation for action sampling.
+    /// 动作采样的初始标准差。
     pub init_std: f64,
 }
 
@@ -227,7 +226,7 @@ impl Default for RandomShootingConfig {
 }
 
 impl RandomShootingConfig {
-    /// Validate the planner configuration.
+    /// 校验规划器配置。
     pub fn validate(&self) -> Result<(), PlanningError> {
         if self.num_candidates == 0 {
             return Err(PlanningError::ZeroCandidates(self.num_candidates));
@@ -242,11 +241,11 @@ impl RandomShootingConfig {
     }
 }
 
-/// Floor for the per-dimension standard deviation during CEM distribution
-/// refit, preventing the search from collapsing to a single point.
+/// CEM 分布重新拟合期间每个维度标准差的下限，
+/// 防止搜索坍缩到单点。
 const MIN_CEM_STD: f64 = 0.01;
 
-/// Convert a sequence of f64 action values into an [`Action`] tensor.
+/// 将 f64 动作值序列转换为 [`Action`] 张量。
 fn action_from_floats<B: Backend>(
     values: &[f64],
     action_dim: usize,
@@ -259,68 +258,68 @@ fn action_from_floats<B: Backend>(
     ))
 }
 
-/// Random-shooting planner (Cross-Entropy Method).
+/// 随机打靶规划器（交叉熵方法）。
 ///
-/// Optimizes action sequences by:
-/// 1. Sampling candidate action sequences from a Gaussian distribution
-/// 2. Evaluating each candidate via world model rollout
-/// 3. Selecting the top-k (elite) candidates
-/// 4. Refitting the Gaussian to the elite set
-/// 5. Repeating for several iterations
+/// 通过以下方式优化动作序列：
+/// 1. 从高斯分布采样候选动作序列
+/// 2. 通过世界模型推演评估每个候选
+/// 3. 选取前 k 个（精英）候选
+/// 4. 将高斯分布重新拟合到精英集
+/// 5. 重复若干次迭代
 ///
-/// This is a zeroth-order optimization method that works with any backend
-/// (no autodiff required).
+/// 这是一种零阶优化方法，适用于任何后端
+/// （无需自动微分）。
 #[derive(Debug, Clone)]
 pub struct RandomShootingPlanner {
-    /// Planner configuration.
+    /// 规划器配置。
     pub config: RandomShootingConfig,
 }
 
-/// Output of the planning process.
+/// 规划过程的输出。
 #[derive(Debug)]
 pub struct PlanResult<B: Backend> {
-    /// The best action sequence found.
+    /// 找到的最佳动作序列。
     pub actions: Vec<Action<B>>,
-    /// The cost of the best plan.
+    /// 最佳计划的代价。
     pub cost: f32,
-    /// Cost history: best cost at each iteration.
+    /// 代价历史：每次迭代的最佳代价。
     pub cost_history: Vec<f32>,
 }
 
 impl RandomShootingPlanner {
-    /// Create a new random-shooting planner with the given configuration.
+    /// 使用给定配置创建新的随机打靶规划器。
     ///
-    /// This constructor preserves the historical panic-on-use behavior of
-    /// [`RandomShootingPlanner::plan`]. Use [`RandomShootingPlanner::try_new`]
-    /// when the configuration comes from untrusted or caller-controlled input.
+    /// 此构造函数保留 [`RandomShootingPlanner::plan`] 历史上使用时恐慌的行为。
+    /// 当配置来自不可信或调用者控制的输入时，请使用
+    /// [`RandomShootingPlanner::try_new`]。
     pub fn new(config: RandomShootingConfig) -> Self {
         Self { config }
     }
 
-    /// Create a new planner after validating the configuration.
+    /// 在校验配置后创建新的规划器。
     pub fn try_new(config: RandomShootingConfig) -> Result<Self, PlanningError> {
         config.validate()?;
         Ok(Self { config })
     }
 
-    /// Plan an action sequence to reach a goal state.
+    /// 规划动作序列以到达目标状态。
     ///
-    /// Uses the Cross-Entropy Method (CEM) to iteratively refine a distribution
-    /// over action sequences, selecting the best trajectory under the world model.
+    /// 使用交叉熵方法（CEM）迭代精炼动作序列上的分布，
+    /// 在世界模型下选择最佳轨迹。
     ///
-    /// # Arguments
-    /// * `world_model` - The world model for rollout and cost evaluation
-    /// * `initial_state` - Starting state
-    /// * `goal` - Goal state to reach
-    /// * `horizon` - Number of actions in the plan
-    /// * `action_dim` - Dimension of each action vector
-    /// * `rng` - Random number generator
+    /// # 参数
+    /// * `world_model` - 用于推演和代价评估的世界模型
+    /// * `initial_state` - 起始状态
+    /// * `goal` - 要到达的目标状态
+    /// * `horizon` - 计划中的动作数量
+    /// * `action_dim` - 每个动作向量的维度
+    /// * `rng` - 随机数生成器
     ///
-    /// # Panics
+    /// # Panics（恐慌）
     ///
-    /// Panics if the planner configuration is invalid or if `horizon` /
-    /// `action_dim` are zero. Use [`RandomShootingPlanner::try_plan`] for
-    /// typed error reporting on caller-controlled inputs.
+    /// 若规划器配置无效或 `horizon` / `action_dim` 为零则会恐慌。
+    /// 对于调用者控制的输入，请使用 [`RandomShootingPlanner::try_plan`]
+    /// 以获得类型化错误报告。
     pub fn plan<B: Backend, D: ActionConditionedPredictor<B>, C: CostFunction<B>>(
         &self,
         world_model: &WorldModel<B, D, C>,
@@ -337,7 +336,7 @@ impl RandomShootingPlanner {
             )
     }
 
-    /// Plan an action sequence with typed error reporting for invalid inputs.
+    /// 规划动作序列，并对无效输入提供类型化错误报告。
     pub fn try_plan<B: Backend, D: ActionConditionedPredictor<B>, C: CostFunction<B>>(
         &self,
         world_model: &WorldModel<B, D, C>,
@@ -357,7 +356,7 @@ impl RandomShootingPlanner {
 
         let device = initial_state.embeddings.device();
 
-        // Initialize mean and std for the action distribution
+        // 初始化动作分布的均值和标准差
         let mut mean = vec![vec![0.0f64; action_dim]; horizon];
         let mut std = vec![vec![self.config.init_std; action_dim]; horizon];
 
@@ -366,14 +365,14 @@ impl RandomShootingPlanner {
         let mut best_cost = f32::MAX;
 
         for _iter in 0..self.config.num_iterations {
-            // 1. Sample candidates
+            // 1. 采样候选
             let mut candidates: Vec<Vec<Vec<f64>>> = Vec::with_capacity(self.config.num_candidates);
             for _ in 0..self.config.num_candidates {
                 let mut candidate = Vec::with_capacity(horizon);
                 for t in 0..horizon {
                     let action_vals: Vec<f64> = (0..action_dim)
                         .map(|d| {
-                            let noise: f64 = rng.random::<f64>() * 2.0 - 1.0; // uniform [-1, 1]
+                            let noise: f64 = rng.random::<f64>() * 2.0 - 1.0; // 均匀分布 [-1, 1]
                             mean[t][d] + std[t][d] * noise
                         })
                         .collect();
@@ -382,7 +381,7 @@ impl RandomShootingPlanner {
                 candidates.push(candidate);
             }
 
-            // 2. Evaluate each candidate
+            // 2. 评估每个候选
             let mut costs: Vec<(usize, f32)> = candidates
                 .iter()
                 .enumerate()
@@ -401,13 +400,13 @@ impl RandomShootingPlanner {
                 })
                 .collect();
 
-            // 3. Sort by cost and select elites.
-            // Use f32::total_cmp so NaN/Inf values sort deterministically
-            // instead of silently corrupting the elite set.
+            // 3. 按代价排序并选取精英。
+            // 使用 f32::total_cmp，使 NaN/Inf 值确定性排序，
+            // 而非静默破坏精英集。
             costs.sort_by(|a, b| a.1.total_cmp(&b.1));
             let num_elites = self.config.num_elites.min(costs.len());
 
-            // Track best (use total_cmp so NaN is handled consistently)
+            // 跟踪最佳（使用 total_cmp 以一致地处理 NaN）
             if costs[0].1.total_cmp(&best_cost).is_lt() {
                 best_cost = costs[0].1;
                 let best_idx = costs[0].0;
@@ -418,7 +417,7 @@ impl RandomShootingPlanner {
             }
             cost_history.push(best_cost);
 
-            // 4. Refit distribution to elites
+            // 4. 将分布重新拟合到精英
             let elite_indices: Vec<usize> = costs[..num_elites].iter().map(|(i, _)| *i).collect();
 
             for t in 0..horizon {
@@ -460,7 +459,7 @@ mod tests {
         burn_ndarray::NdArrayDevice::Cpu
     }
 
-    /// Simple additive dynamics for testing.
+    /// 用于测试的简单加性动力学。
     struct AdditiveDynamics;
 
     impl ActionConditionedPredictor<TestBackend> for AdditiveDynamics {
@@ -470,7 +469,7 @@ mod tests {
             action: &Action<TestBackend>,
         ) -> Representation<TestBackend> {
             let [batch, seq_len, embed_dim] = current_state.embeddings.dims();
-            // Simply add the action (broadcast) to the state
+            // 简单地将动作（广播）加到状态上
             let a = action
                 .data
                 .clone()
@@ -491,7 +490,7 @@ mod tests {
             .collect();
 
         let trajectory = model.rollout(&initial, &actions);
-        assert_eq!(trajectory.len(), 11); // initial + 10 predicted
+        assert_eq!(trajectory.len(), 11); // 初始 + 10 个预测
     }
 
     #[test]
@@ -499,7 +498,7 @@ mod tests {
         let model = WorldModel::new(AdditiveDynamics, L2Cost);
         let initial = Representation::new(Tensor::zeros([1, 4, 8], &device()));
         let trajectory = model.rollout(&initial, &[]);
-        assert_eq!(trajectory.len(), 1); // just the initial state
+        assert_eq!(trajectory.len(), 1); // 仅初始状态
     }
 
     #[test]
@@ -512,7 +511,7 @@ mod tests {
         let trajectory = model.rollout(&initial, &actions);
         assert_eq!(trajectory.len(), 2);
 
-        // Second state should differ from initial because action was non-zero
+        // 第二个状态应与初始状态不同，因为动作非零
         let diff: f32 = (trajectory[0].embeddings.clone() - trajectory[1].embeddings.clone())
             .abs()
             .sum()
@@ -528,9 +527,9 @@ mod tests {
         let initial = Representation::new(Tensor::zeros([1, 4, 8], &device()));
         let goal = Representation::new(Tensor::ones([1, 4, 8], &device()));
 
-        // Plan A: move toward goal
+        // 计划 A：朝目标移动
         let plan_a = vec![Action::new(Tensor::ones([1, 8], &device()))];
-        // Plan B: move away from goal
+        // 计划 B：远离目标
         let plan_b = vec![Action::new(Tensor::full([1, 8], -1.0, &device()))];
 
         let cost_a: f32 = model
@@ -603,7 +602,7 @@ mod tests {
 
         let result = planner.plan(&model, &initial, &goal, 1, 8, &mut rng);
 
-        // The planner should find a plan with cost lower than the no-action baseline
+        // 规划器应找到代价低于无动作基线的计划
         let baseline_cost: f32 = model
             .evaluate_plan(&initial, &[], &goal)
             .value
@@ -639,7 +638,7 @@ mod tests {
 
         let result = planner.plan(&model, &initial, &goal, 2, 8, &mut rng);
 
-        // Cost history should be monotonically non-increasing (best-so-far tracking)
+        // 代价历史应单调不增（跟踪迄今最佳）
         for w in result.cost_history.windows(2) {
             assert!(
                 w[1] <= w[0],
@@ -753,7 +752,7 @@ mod tests {
         let initial = Representation::new(Tensor::zeros([1, 4, 8], &device()));
         let goal = Representation::new(Tensor::ones([1, 4, 8], &device()));
 
-        // All candidates are elites — distribution refit uses all samples
+        // 所有候选均为精英 —— 分布重新拟合使用所有样本
         let config = RandomShootingConfig {
             num_candidates: 8,
             num_iterations: 3,
@@ -775,7 +774,7 @@ mod tests {
         let initial = Representation::new(Tensor::zeros([1, 4, 8], &device()));
         let goal = Representation::new(Tensor::ones([1, 4, 8], &device()));
 
-        // num_elites > num_candidates — should be clamped gracefully
+        // num_elites > num_candidates —— 应优雅地钳制
         let config = RandomShootingConfig {
             num_candidates: 4,
             num_iterations: 2,
@@ -793,7 +792,7 @@ mod tests {
     fn test_cem_action_dim_one() {
         use rand::SeedableRng;
         let model = WorldModel::new(AdditiveDynamics, L2Cost);
-        // Use embed_dim=1 so action_dim=1 matches for AdditiveDynamics
+        // 使用 embed_dim=1，使 action_dim=1 与 AdditiveDynamics 匹配
         let initial = Representation::new(Tensor::zeros([1, 4, 1], &device()));
         let goal = Representation::new(Tensor::ones([1, 4, 1], &device()));
 
@@ -806,7 +805,7 @@ mod tests {
         let planner = RandomShootingPlanner::new(config);
         let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(42);
 
-        // Minimal action dimension
+        // 最小动作维度
         let result = planner.plan(&model, &initial, &goal, 3, 1, &mut rng);
         assert_eq!(result.actions.len(), 3);
         for action in &result.actions {
@@ -843,7 +842,7 @@ mod tests {
         let initial = Representation::new(Tensor::zeros([1, 4, 8], &device()));
         let goal = Representation::new(Tensor::ones([1, 4, 8], &device()));
 
-        // Very small std — all candidates will be near mean (zero)
+        // 非常小的标准差 —— 所有候选都将接近均值（零）
         let config = RandomShootingConfig {
             num_candidates: 32,
             num_iterations: 3,
@@ -864,7 +863,7 @@ mod tests {
         let initial = Representation::new(Tensor::zeros([1, 4, 8], &device()));
         let goal = Representation::new(Tensor::ones([1, 4, 8], &device()));
 
-        // Very large std — wide exploration
+        // 非常大的标准差 —— 广泛探索
         let config = RandomShootingConfig {
             num_candidates: 64,
             num_iterations: 5,
@@ -904,7 +903,7 @@ mod tests {
         assert_eq!(result1.cost_history, result2.cost_history);
     }
 
-    /// Dynamics model that produces NaN output for testing planner robustness.
+    /// 产生 NaN 输出的动力学模型，用于测试规划器的鲁棒性。
     struct NanDynamics;
 
     impl ActionConditionedPredictor<TestBackend> for NanDynamics {
@@ -913,7 +912,7 @@ mod tests {
             current_state: &Representation<TestBackend>,
             _action: &Action<TestBackend>,
         ) -> Representation<TestBackend> {
-            // Return NaN-filled tensor to simulate diverged dynamics
+            // 返回填充 NaN 的张量，以模拟发散的动力学
             let dims = current_state.embeddings.dims();
             let device = current_state.embeddings.device();
             Representation::new(Tensor::full(dims, f32::NAN, &device))
@@ -923,10 +922,10 @@ mod tests {
     #[test]
     fn test_cem_handles_nan_costs_without_panic() {
         use rand::SeedableRng;
-        // When dynamics produce NaN, the cost function yields NaN.
-        // The planner must not panic; it should still return a result.
-        // Because every candidate has NaN cost, no candidate ever beats
-        // the initial best_cost (f32::MAX), so best_actions stays empty.
+        // 当动力学产生 NaN 时，代价函数也会产生 NaN。
+        // 规划器不得恐慌；它仍应返回结果。
+        // 由于每个候选的代价都是 NaN，没有任何候选能胜过
+        // 初始的 best_cost（f32::MAX），因此 best_actions 保持为空。
         let model = WorldModel::new(NanDynamics, L2Cost);
         let initial = Representation::new(Tensor::zeros([1, 4, 8], &device()));
         let goal = Representation::new(Tensor::ones([1, 4, 8], &device()));
@@ -940,9 +939,9 @@ mod tests {
         let planner = RandomShootingPlanner::new(config);
         let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(42);
 
-        // Must not panic — NaN costs are sorted deterministically via total_cmp
+        // 不得恐慌 —— NaN 代价通过 total_cmp 确定性排序
         let result = planner.plan(&model, &initial, &goal, 1, 8, &mut rng);
-        // No valid plan found when all costs are NaN
+        // 当所有代价均为 NaN 时未找到有效计划
         assert!(result.actions.is_empty());
         assert_eq!(result.cost_history.len(), 2);
         assert_eq!(result.cost, f32::MAX);

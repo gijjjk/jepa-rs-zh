@@ -1,8 +1,7 @@
-//! Shared model and training state for the browser demo.
+//! 浏览器演示共享的模型与训练状态。
 //!
-//! Holds the I-JEPA model, optimizer, schedule, and training metrics in a
-//! structure that can be created once and mutated across JS-driven training
-//! steps.
+//! 在一个可创建一次、并在 JavaScript 驱动的各训练步之间修改的结构中，
+//! 保存 I-JEPA 模型、优化器、调度器与训练指标。
 
 use std::fmt;
 
@@ -18,28 +17,28 @@ use jepa_vision::vit::VitConfig;
 
 use crate::backend::CpuBackend;
 
-/// The concrete optimizer type used in the web demo.
+/// Web 演示中使用的具体优化器类型。
 pub type WebOptimizer =
     burn::optim::adaptor::OptimizerAdaptor<burn::optim::AdamW, IJepa<CpuBackend>, CpuBackend>;
 
-/// Configuration sent from JavaScript to initialize a training session.
+/// 由 JavaScript 发送以初始化训练会话的配置。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrainingConfig {
-    /// Peak learning rate.
+    /// 峰值学习率。
     pub learning_rate: f64,
-    /// Batch size per training step.
+    /// 每个训练步的批大小。
     pub batch_size: usize,
-    /// Total training steps.
+    /// 训练总步数。
     pub total_steps: usize,
-    /// Number of warmup steps.
+    /// 预热步数。
     pub warmup_steps: usize,
-    /// Base EMA momentum.
+    /// 基础 EMA 动量。
     pub ema_momentum: f64,
-    /// Regularization weight.
+    /// 正则化权重。
     pub reg_weight: f64,
 }
 
-/// Validation errors for browser training session configuration.
+/// 浏览器训练会话配置的校验错误。
 #[derive(Debug, Clone, PartialEq)]
 pub enum TrainingConfigError {
     NonFiniteLearningRate(f64),
@@ -109,7 +108,7 @@ impl Default for TrainingConfig {
 }
 
 impl TrainingConfig {
-    /// Validate the browser-visible config before building model state.
+    /// 在构建模型状态之前校验浏览器可见的配置。
     pub fn validate(&self) -> Result<(), TrainingConfigError> {
         if !self.learning_rate.is_finite() {
             return Err(TrainingConfigError::NonFiniteLearningRate(
@@ -154,53 +153,53 @@ impl TrainingConfig {
     }
 }
 
-/// Metrics returned to JavaScript after each training step.
+/// 每个训练步之后返回给 JavaScript 的指标。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StepMetrics {
-    /// Current step number.
+    /// 当前步编号。
     pub step: usize,
-    /// Prediction energy loss.
+    /// 预测能量损失。
     pub energy: f64,
-    /// Regularization loss.
+    /// 正则化损失。
     pub regularization: f64,
-    /// Total loss (energy + reg_weight * regularization).
+    /// 总损失（能量 + reg_weight * 正则化）。
     pub total_loss: f64,
-    /// Learning rate used at this step.
+    /// 本步使用的学习率。
     pub learning_rate: f64,
-    /// EMA momentum at this step.
+    /// 本步的 EMA 动量。
     pub ema_momentum: f64,
 }
 
-/// Persistent training state held between JS-driven steps.
+/// 在 JavaScript 驱动的各步之间持续保留的训练状态。
 pub struct TrainingState {
-    /// The I-JEPA model (context encoder, target encoder, predictor).
+    /// I-JEPA 模型（上下文编码器、目标编码器、预测器）。
     pub model: IJepa<CpuBackend>,
-    /// AdamW optimizer.
+    /// AdamW 优化器。
     pub optimizer: WebOptimizer,
-    /// Learning rate schedule.
+    /// 学习率调度。
     pub lr_schedule: WarmupCosineSchedule,
-    /// EMA updater for target encoder.
+    /// 目标编码器的 EMA 更新器。
     pub ema: Ema,
-    /// Block masking strategy.
+    /// 块掩码策略。
     pub masking: BlockMasking,
-    /// Patch grid shape for mask generation.
+    /// 用于掩码生成的图块网格形状。
     pub input_shape: InputShape,
-    /// ViT config (needed for synthetic data generation).
+    /// ViT 配置（合成数据生成所需）。
     pub vit_config: VitConfig,
-    /// Current training step.
+    /// 当前训练步。
     pub current_step: usize,
-    /// Training config.
+    /// 训练配置。
     pub config: TrainingConfig,
-    /// Deterministic RNG.
+    /// 确定性的随机数生成器（RNG）。
     pub rng: rand_chacha::ChaCha8Rng,
 }
 
-/// Create a `VitConfig` for the tiny test preset (used for browser training).
+/// 为微型测试预设创建 `VitConfig`（用于浏览器训练）。
 pub fn tiny_vit_config() -> VitConfig {
     VitConfig::tiny_test()
 }
 
-/// Build an I-JEPA model and all training state from a validated config.
+/// 根据已校验的配置构建 I-JEPA 模型及全部训练状态。
 pub fn try_init_training_state(
     config: TrainingConfig,
     device: &burn_ndarray::NdArrayDevice,
@@ -209,7 +208,7 @@ pub fn try_init_training_state(
     Ok(init_training_state(config, device))
 }
 
-/// Build an I-JEPA model and all training state from a config.
+/// 根据配置构建 I-JEPA 模型及全部训练状态。
 pub fn init_training_state(
     config: TrainingConfig,
     device: &burn_ndarray::NdArrayDevice,

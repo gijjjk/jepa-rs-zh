@@ -1,9 +1,9 @@
 //! # jepa-vision
 //!
-//! Vision Transformer (ViT) encoders and predictors for image and video JEPA.
+//! 用于图像与视频 JEPA 的 ViT（视觉 Transformer）编码器与预测器。
 //!
-//! This crate provides the concrete vision modules that implement the
-//! abstract traits defined in [`jepa_core`]:
+//! 本 crate（Rust 包）提供实现 [`jepa_core`] 中定义的抽象 trait 的
+//! 具体视觉模块：
 //!
 //! ```text
 //!  Image / Video
@@ -16,18 +16,18 @@
 //! └────────────┘
 //! ```
 //!
-//! ## Modules
+//! ## 模块
 //!
-//! | Module | Contents | Reference |
+//! | 模块 | 内容 | 参考 |
 //! |--------|----------|-----------|
-//! | [`patch`] | [`PatchEmbedding`](patch::PatchEmbedding) — 2D image patchification + linear projection | ViT (Dosovitskiy 2021) |
-//! | [`rope`] | [`RotaryPositionEncoding2D`](rope::RotaryPositionEncoding2D) — 2D rotary position encoding | RoFormer (Su 2021) |
-//! | [`vit`] | [`VitEncoder`](vit::VitEncoder) — image ViT with configurable presets (Tiny → giant) | |
-//! | [`image`] | [`TransformerPredictor`](image::TransformerPredictor), [`IJepa`](image::IJepa) — I-JEPA pipeline with `forward_step_strict` | Assran et al. (2023) |
-//! | [`video`] | [`VitVideoEncoder`](video::VitVideoEncoder), [`VJepa`](video::VJepa) — V-JEPA with 3D tubelets + 3D RoPE | Bardes et al. (2024) |
-//! | [`slot_attention`] | [`SlotAttention`](slot_attention::SlotAttention), [`SlotEncoder`](slot_attention::SlotEncoder) — object-centric encoding for C-JEPA | Locatello (2020), Nam (2025) |
+//! | [`patch`] | [`PatchEmbedding`](patch::PatchEmbedding) — 2D 图像图块化（patchification）+ 线性投影 | ViT (Dosovitskiy 2021) |
+//! | [`rope`] | [`RotaryPositionEncoding2D`](rope::RotaryPositionEncoding2D) — 2D 旋转位置编码 | RoFormer (Su 2021) |
+//! | [`vit`] | [`VitEncoder`](vit::VitEncoder) — 图像 ViT，支持可配置预设（Tiny → giant） | |
+//! | [`image`] | [`TransformerPredictor`](image::TransformerPredictor), [`IJepa`](image::IJepa) — 带 `forward_step_strict` 的 I-JEPA 流水线 | Assran et al. (2023) |
+//! | [`video`] | [`VitVideoEncoder`](video::VitVideoEncoder), [`VJepa`](video::VJepa) — 带 3D tubelet + 3D RoPE 的 V-JEPA | Bardes et al. (2024) |
+//! | [`slot_attention`] | [`SlotAttention`](slot_attention::SlotAttention), [`SlotEncoder`](slot_attention::SlotEncoder) — 用于 C-JEPA 的以对象为中心编码 | Locatello (2020), Nam (2025) |
 //!
-//! ## Quick start
+//! ## 快速开始
 //!
 //! ```rust
 //! use jepa_vision::vit::VitConfig;

@@ -1,21 +1,20 @@
-//! Registry of pretrained JEPA models from Facebook Research.
+//! Facebook Research 预训练 JEPA 模型的注册表。
 //!
-//! Provides metadata, download URLs, and matching architecture configs for
-//! official pretrained JEPA models. Use [`list_models`] to discover what
-//! is available and [`find_model`] to look up a model by name.
+//! 提供官方预训练 JEPA 模型的元数据、下载 URL 以及对应的架构配置。
+//! 使用 [`list_models`] 发现可用模型，使用 [`find_model`] 按名称查找模型。
 //!
-//! ## Available models
+//! ## 可用模型
 //!
-//! | Model | Architecture | Resolution | Params | Family |
+//! | 模型 | 架构 | 分辨率 | 参数 | 系列 |
 //! |-------|-------------|-----------|--------|--------|
-//! | I-JEPA ViT-H/14 | ViT-Huge, patch 14 | 224×224 | 632 M | I-JEPA |
-//! | I-JEPA ViT-H/16-448 | ViT-Huge, patch 16 | 448×448 | 632 M | I-JEPA |
-//! | I-JEPA ViT-G/16 | ViT-Giant, patch 16 | 224×224 | 1.0 B | I-JEPA |
-//! | V-JEPA ViT-L/16 | ViT-Large, patch 16 | 224×224 | 307 M | V-JEPA |
-//! | V-JEPA ViT-H/16 | ViT-Huge, patch 16 | 224×224 | 632 M | V-JEPA |
-//! | V-JEPA 2 ViT-g/14 | ViT-giant, patch 14 | 224×224 | 1.0 B | V-JEPA 2 |
+//! | I-JEPA ViT-H/14 | ViT-Huge，图块 14 | 224×224 | 632 M | I-JEPA |
+//! | I-JEPA ViT-H/16-448 | ViT-Huge，图块 16 | 448×448 | 632 M | I-JEPA |
+//! | I-JEPA ViT-G/16 | ViT-Giant，图块 16 | 224×224 | 1.0 B | I-JEPA |
+//! | V-JEPA ViT-L/16 | ViT-Large，图块 16 | 224×224 | 307 M | V-JEPA |
+//! | V-JEPA ViT-H/16 | ViT-Huge，图块 16 | 224×224 | 632 M | V-JEPA |
+//! | V-JEPA 2 ViT-g/14 | ViT-giant，图块 14 | 224×224 | 1.0 B | V-JEPA 2 |
 //!
-//! ## Example
+//! ## 示例
 //!
 //! ```
 //! use jepa_compat::registry::{PretrainedModel, list_models};
@@ -25,43 +24,43 @@
 //! }
 //! ```
 
-/// A pretrained JEPA model available for download.
+/// 可供下载的预训练 JEPA 模型。
 #[derive(Debug, Clone)]
 pub struct PretrainedModel {
-    /// Human-readable model name.
+    /// 人类可读的模型名称。
     pub name: &'static str,
-    /// Model architecture description.
+    /// 模型架构描述。
     pub architecture: &'static str,
-    /// Model family (I-JEPA, V-JEPA, V-JEPA 2).
+    /// 模型系列（I-JEPA、V-JEPA、V-JEPA 2）。
     pub family: ModelFamily,
-    /// Input image resolution (height, width).
+    /// 输入图像分辨率（高度、宽度）。
     pub resolution: (usize, usize),
-    /// Patch size (height, width).
+    /// 图块大小（高度、宽度）。
     pub patch_size: (usize, usize),
-    /// Embedding dimension.
+    /// 嵌入维度。
     pub embed_dim: usize,
-    /// Number of transformer layers.
+    /// Transformer 层数。
     pub num_layers: usize,
-    /// Number of attention heads.
+    /// 注意力（attention）头数。
     pub num_heads: usize,
-    /// MLP hidden dimension.
+    /// MLP 隐藏维度。
     pub mlp_dim: usize,
-    /// Approximate parameter count.
+    /// 近似参数数量。
     pub num_params: u64,
-    /// HuggingFace model hub URL (if available).
+    /// HuggingFace 模型中心 URL（若可用）。
     pub huggingface_url: Option<&'static str>,
-    /// Direct download URL for weights.
+    /// 权重的直接下载 URL。
     pub weights_url: Option<&'static str>,
-    /// GitHub repository with the reference implementation.
+    /// 包含参考实现的 GitHub 仓库。
     pub source_repo: &'static str,
-    /// Checkpoint format of the original weights.
+    /// 原始权重的检查点格式。
     pub checkpoint_format: CheckpointFormat,
-    /// Pretraining dataset.
+    /// 预训练数据集。
     pub pretrained_on: &'static str,
 }
 
 impl PretrainedModel {
-    /// Human-readable parameter count (e.g., "632M", "1.0B").
+    /// 人类可读的参数数量（例如 "632M"、"1.0B"）。
     pub fn param_count_human(&self) -> String {
         if self.num_params >= 1_000_000_000 {
             format!("{:.1}B", self.num_params as f64 / 1e9)
@@ -70,7 +69,7 @@ impl PretrainedModel {
         }
     }
 
-    /// Number of patches for the model's input resolution.
+    /// 模型输入分辨率对应的图块数量。
     pub fn num_patches(&self) -> usize {
         let grid_h = self.resolution.0 / self.patch_size.0;
         let grid_w = self.resolution.1 / self.patch_size.1;
@@ -78,16 +77,16 @@ impl PretrainedModel {
     }
 }
 
-/// JEPA model family.
+/// JEPA 模型系列。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModelFamily {
-    /// Image JEPA (Assran et al., 2023).
+    /// 图像 JEPA（Assran 等，2023）。
     IJepa,
-    /// Video JEPA (Bardes et al., 2024).
+    /// 视频 JEPA（Bardes 等，2024）。
     VJepa,
-    /// Video JEPA 2 (Bardes et al., 2025).
+    /// 视频 JEPA 2（Bardes 等，2025）。
     VJepa2,
-    /// Causal JEPA — object-centric world models (Nam et al., 2025).
+    /// 因果 JEPA —— 以对象为中心的世界模型（Nam 等，2025）。
     CJepa,
 }
 
@@ -102,12 +101,12 @@ impl std::fmt::Display for ModelFamily {
     }
 }
 
-/// Format of the original pretrained checkpoint.
+/// 原始预训练检查点的格式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckpointFormat {
-    /// PyTorch state_dict (`.pth` or `.pt`).
+    /// PyTorch state_dict（`.pth` 或 `.pt`）。
     PyTorchStateDict,
-    /// SafeTensors format (`.safetensors`).
+    /// SafeTensors 格式（`.safetensors`）。
     SafeTensors,
 }
 
@@ -120,7 +119,7 @@ impl std::fmt::Display for CheckpointFormat {
     }
 }
 
-/// I-JEPA ViT-Huge/14 pretrained on ImageNet-1K at 224x224.
+/// 在 ImageNet-1K 上以 224x224 预训练的 I-JEPA ViT-Huge/14。
 pub const IJEPA_VIT_H14_IN1K: PretrainedModel = PretrainedModel {
     name: "I-JEPA ViT-H/14 IN1K",
     architecture: "ViT-Huge/14",
@@ -139,7 +138,7 @@ pub const IJEPA_VIT_H14_IN1K: PretrainedModel = PretrainedModel {
     pretrained_on: "ImageNet-1K",
 };
 
-/// I-JEPA ViT-Huge/16 pretrained on ImageNet-1K at 448x448.
+/// 在 ImageNet-1K 上以 448x448 预训练的 I-JEPA ViT-Huge/16。
 pub const IJEPA_VIT_H16_448_IN1K: PretrainedModel = PretrainedModel {
     name: "I-JEPA ViT-H/16-448 IN1K",
     architecture: "ViT-Huge/16",
@@ -158,7 +157,7 @@ pub const IJEPA_VIT_H16_448_IN1K: PretrainedModel = PretrainedModel {
     pretrained_on: "ImageNet-1K",
 };
 
-/// I-JEPA ViT-Giant/16 pretrained on ImageNet-22K at 224x224.
+/// 在 ImageNet-22K 上以 224x224 预训练的 I-JEPA ViT-Giant/16。
 pub const IJEPA_VIT_G16_IN22K: PretrainedModel = PretrainedModel {
     name: "I-JEPA ViT-G/16 IN22K",
     architecture: "ViT-Giant/16",
@@ -177,7 +176,7 @@ pub const IJEPA_VIT_G16_IN22K: PretrainedModel = PretrainedModel {
     pretrained_on: "ImageNet-22K",
 };
 
-/// I-JEPA ViT-Huge/14 pretrained on ImageNet-22K at 224x224.
+/// 在 ImageNet-22K 上以 224x224 预训练的 I-JEPA ViT-Huge/14。
 pub const IJEPA_VIT_H14_IN22K: PretrainedModel = PretrainedModel {
     name: "I-JEPA ViT-H/14 IN22K",
     architecture: "ViT-Huge/14",
@@ -196,7 +195,7 @@ pub const IJEPA_VIT_H14_IN22K: PretrainedModel = PretrainedModel {
     pretrained_on: "ImageNet-22K",
 };
 
-/// V-JEPA ViT-Large/16 pretrained on VideoMix2M.
+/// 在 VideoMix2M 上预训练的 V-JEPA ViT-Large/16。
 pub const VJEPA_VIT_L16: PretrainedModel = PretrainedModel {
     name: "V-JEPA ViT-L/16",
     architecture: "ViT-Large/16",
@@ -215,7 +214,7 @@ pub const VJEPA_VIT_L16: PretrainedModel = PretrainedModel {
     pretrained_on: "VideoMix2M",
 };
 
-/// V-JEPA ViT-Huge/16 pretrained on VideoMix2M.
+/// 在 VideoMix2M 上预训练的 V-JEPA ViT-Huge/16。
 pub const VJEPA_VIT_H16: PretrainedModel = PretrainedModel {
     name: "V-JEPA ViT-H/16",
     architecture: "ViT-Huge/16",
@@ -234,7 +233,7 @@ pub const VJEPA_VIT_H16: PretrainedModel = PretrainedModel {
     pretrained_on: "VideoMix2M",
 };
 
-/// List all known pretrained JEPA models.
+/// 列出所有已知的预训练 JEPA 模型。
 pub fn list_models() -> Vec<&'static PretrainedModel> {
     vec![
         &IJEPA_VIT_H14_IN1K,
@@ -246,7 +245,7 @@ pub fn list_models() -> Vec<&'static PretrainedModel> {
     ]
 }
 
-/// List only I-JEPA models.
+/// 仅列出 I-JEPA 模型。
 pub fn list_ijepa_models() -> Vec<&'static PretrainedModel> {
     list_models()
         .into_iter()
@@ -254,7 +253,7 @@ pub fn list_ijepa_models() -> Vec<&'static PretrainedModel> {
         .collect()
 }
 
-/// List only V-JEPA models.
+/// 仅列出 V-JEPA 模型。
 pub fn list_vjepa_models() -> Vec<&'static PretrainedModel> {
     list_models()
         .into_iter()
@@ -262,7 +261,7 @@ pub fn list_vjepa_models() -> Vec<&'static PretrainedModel> {
         .collect()
 }
 
-/// List only C-JEPA models.
+/// 仅列出 C-JEPA 模型。
 pub fn list_cjepa_models() -> Vec<&'static PretrainedModel> {
     list_models()
         .into_iter()
@@ -270,7 +269,7 @@ pub fn list_cjepa_models() -> Vec<&'static PretrainedModel> {
         .collect()
 }
 
-/// Look up a model by name (case-insensitive substring match).
+/// 按名称查找模型（不区分大小写的子串匹配）。
 pub fn find_model(query: &str) -> Option<&'static PretrainedModel> {
     let query_lower = query.to_lowercase();
     list_models()
@@ -278,7 +277,7 @@ pub fn find_model(query: &str) -> Option<&'static PretrainedModel> {
         .find(|m| m.name.to_lowercase().contains(&query_lower))
 }
 
-/// Print a formatted table of all available models.
+/// 打印包含所有可用模型的格式化表格。
 pub fn format_model_table() -> String {
     let mut table = String::new();
     table.push_str(
@@ -344,19 +343,19 @@ mod tests {
 
     #[test]
     fn test_num_patches_h14() {
-        // 224 / 14 = 16, 16 * 16 = 256
+        // 224 / 14 = 16，16 * 16 = 256
         assert_eq!(IJEPA_VIT_H14_IN1K.num_patches(), 256);
     }
 
     #[test]
     fn test_num_patches_h16_448() {
-        // 448 / 16 = 28, 28 * 28 = 784
+        // 448 / 16 = 28，28 * 28 = 784
         assert_eq!(IJEPA_VIT_H16_448_IN1K.num_patches(), 784);
     }
 
     #[test]
     fn test_num_patches_g16() {
-        // 224 / 16 = 14, 14 * 14 = 196
+        // 224 / 16 = 14，14 * 14 = 196
         assert_eq!(IJEPA_VIT_G16_IN22K.num_patches(), 196);
     }
 

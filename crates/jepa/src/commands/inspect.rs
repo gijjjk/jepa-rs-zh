@@ -61,7 +61,7 @@ fn inspect_safetensors(path: &Path) -> Result<()> {
         );
     }
 
-    // Sum remaining params
+    // 累加其余参数
     for key in keys.iter().skip(20) {
         if let Some(t) = checkpoint.tensors.get(*key) {
             let numel: usize = t.shape.iter().product();

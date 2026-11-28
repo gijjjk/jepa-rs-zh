@@ -1,33 +1,32 @@
 #![recursion_limit = "256"]
 //! # jepa-web
 //!
-//! Browser demo for jepa-rs.
+//! jepa-rs 的浏览器演示。
 //!
-//! Provides an in-browser JEPA training and inference experience. The current
-//! exported WASM API runs on the deterministic `burn-ndarray` CPU backend so
-//! the demo works reliably in tests and local browser runs. `burn-wgpu`
-//! integration remains scaffolded in the crate for future runtime selection
-//! work once that path is validated end to end.
+//! 提供在浏览器内进行的 JEPA 训练与推理体验。当前导出的 WASM API
+//! 运行在确定性的 `burn-ndarray` CPU 后端上，因此演示在测试与本地浏览器
+//! 运行中都能稳定工作。`burn-wgpu` 集成在 crate 中仍以脚手架形式保留，
+//! 待该路径通过端到端验证后，可用于未来的运行时选择。
 //!
-//! ## Architecture
+//! ## 架构
 //!
-//! - [`backend`]: Backend type aliases (`Autodiff<Wgpu>`, `Autodiff<NdArray>`)
-//! - [`state`]: Training session state management
-//! - [`training`]: Single-step training loop called from JS
-//! - [`inference`]: Encoder forward pass and embedding visualization
+//! - [`backend`]：后端类型别名（`Autodiff<Wgpu>`、`Autodiff<NdArray>`）
+//! - [`state`]：训练会话状态管理
+//! - [`training`]：由 JS 调用的单步训练循环
+//! - [`inference`]：编码器前向传播与嵌入可视化
 //!
-//! ## Entry Points
+//! ## 入口点
 //!
-//! The `#[wasm_bindgen]` functions in this module are the JS-callable API:
+//! 本模块中的 `#[wasm_bindgen]` 函数即可由 JS 调用的 API：
 //!
-//! | Function | Purpose |
+//! | 函数 | 用途 |
 //! |----------|---------|
-//! | `init_demo` | Set up panic hook and console logging |
-//! | `create_training_session` | Initialize model and optimizer from config |
-//! | `training_step` | Run one gradient step, return metrics as JSON |
-//! | `run_inference_on_pattern` | Run encoder on a named demo pattern |
-//! | `run_inference_on_data` | Run encoder on user-provided pixel data |
-//! | `get_model_info` | Return model architecture summary |
+//! | `init_demo` | 设置 panic hook 与控制台日志 |
+//! | `create_training_session` | 根据配置初始化模型与优化器 |
+//! | `training_step` | 运行一个梯度步，以 JSON 返回指标 |
+//! | `run_inference_on_pattern` | 对具名演示图案运行编码器 |
+//! | `run_inference_on_data` | 对用户提供的像素数据运行编码器 |
+//! | `get_model_info` | 返回模型架构摘要 |
 
 pub mod backend;
 pub mod inference;
@@ -42,14 +41,14 @@ use crate::backend::{CpuBackend, CPU_DEVICE};
 use crate::state::{TrainingConfig, TrainingState};
 
 thread_local! {
-    /// Global training state held in a thread-local `RefCell`.
+    /// 保存在线程局部 `RefCell` 中的全局训练状态。
     ///
-    /// WASM is single-threaded so `thread_local!` + `RefCell` is safe and avoids
-    /// the `static_mut_refs` lint that fires on `static mut`.
+    /// WASM 是单线程的，因此 `thread_local!` + `RefCell` 是安全的，
+    /// 并可避免 `static mut` 上触发的 `static_mut_refs` 代码检查。
     static TRAINING_STATE: RefCell<Option<TrainingState>> = const { RefCell::new(None) };
 }
 
-/// Helper: run a fallible closure with a mutable reference to the training state.
+/// 辅助函数：以训练状态的可变引用运行一个可能失败的闭包。
 fn with_state_mut_result<T>(
     f: impl FnOnce(&mut TrainingState) -> Result<T, String>,
 ) -> Result<T, String> {
@@ -62,7 +61,7 @@ fn with_state_mut_result<T>(
     })
 }
 
-/// Helper: run a closure with a shared reference to the training state.
+/// 辅助函数：以训练状态的共享引用运行一个闭包。
 fn with_state<T>(f: impl FnOnce(&TrainingState) -> T) -> Result<T, String> {
     TRAINING_STATE.with(|cell| {
         let borrow = cell.borrow();
@@ -73,24 +72,23 @@ fn with_state<T>(f: impl FnOnce(&TrainingState) -> T) -> Result<T, String> {
     })
 }
 
-/// Initialize the demo runtime.
+/// 初始化演示运行时。
 ///
-/// Sets up the panic hook for better error messages in the browser console.
-/// Call this once before any other functions.
+/// 设置 panic hook，以便在浏览器控制台中显示更清晰的错误信息。
+/// 请在任何其他函数之前调用一次。
 #[wasm_bindgen]
 pub fn init_demo() {
     console_error_panic_hook::set_once();
     web_sys::console::log_1(&"[jepa-web] Demo initialized".into());
 }
 
-/// Create a new training session with the given configuration.
+/// 使用给定配置创建新的训练会话。
 ///
-/// Accepts a JSON-serialized `TrainingConfig`. Returns a JSON summary of the
-/// initialized model.
+/// 接受 JSON 序列化的 `TrainingConfig`，返回已初始化模型的 JSON 摘要。
 ///
-/// # Errors
+/// # 错误
 ///
-/// Returns an error string if the config JSON is invalid.
+/// 若配置 JSON 无效，则返回错误字符串。
 #[wasm_bindgen]
 pub fn create_training_session(config_json: &str) -> Result<String, String> {
     let config: TrainingConfig =
@@ -107,13 +105,13 @@ pub fn create_training_session(config_json: &str) -> Result<String, String> {
     serde_json::to_string(&info).map_err(|e| format!("serialization error: {e}"))
 }
 
-/// Execute a single training step.
+/// 执行单次训练步。
 ///
-/// Returns a JSON-serialized `StepMetrics` with loss values and schedule info.
+/// 返回 JSON 序列化的 `StepMetrics`，包含损失值与调度信息。
 ///
-/// # Errors
+/// # 错误
 ///
-/// Returns an error if no training session has been created.
+/// 若尚未创建训练会话，则返回错误。
 #[wasm_bindgen]
 pub fn training_step() -> Result<String, String> {
     let metrics = with_state_mut_result(|state| {
@@ -129,16 +127,16 @@ pub fn training_step() -> Result<String, String> {
     serde_json::to_string(&metrics).map_err(|e| format!("serialization error: {e}"))
 }
 
-/// Run inference on a named demo pattern.
+/// 对具名演示图案运行推理。
 ///
-/// Available pattern names: "gradient", "checkerboard", "rings", "noise".
+/// 可用的图案名称："gradient"、"checkerboard"、"rings"、"noise"。
 ///
-/// Returns a JSON-serialized `InferenceResult` with embedding statistics
-/// and per-patch norms.
+/// 返回 JSON 序列化的 `InferenceResult`，包含嵌入统计信息
+/// 与逐图块范数。
 ///
-/// # Errors
+/// # 错误
 ///
-/// Returns an error if the pattern name is unknown or no session exists.
+/// 若图案名称未知或不存在会话，则返回错误。
 #[wasm_bindgen]
 pub fn run_inference_on_pattern(pattern_name: &str) -> Result<String, String> {
     with_state(|state| {
@@ -160,14 +158,14 @@ pub fn run_inference_on_pattern(pattern_name: &str) -> Result<String, String> {
     })?
 }
 
-/// Run inference on user-provided pixel data.
+/// 对用户提供的像素数据运行推理。
 ///
-/// Accepts raw pixel data as a flat `Vec<f32>` in CHW order, along with
-/// the number of channels, height, and width.
+/// 接受按 CHW 顺序排列的扁平 `Vec<f32>` 原始像素数据，
+/// 以及通道数、高度与宽度。
 ///
-/// # Errors
+/// # 错误
 ///
-/// Returns an error if dimensions don't match or no session exists.
+/// 若维度不匹配或不存在会话，则返回错误。
 #[wasm_bindgen]
 pub fn run_inference_on_data(
     pixel_data: &[f32],
@@ -204,11 +202,11 @@ pub fn run_inference_on_data(
     })?
 }
 
-/// Get information about the current model architecture.
+/// 获取当前模型架构的信息。
 ///
-/// # Errors
+/// # 错误
 ///
-/// Returns an error if no training session exists.
+/// 若不存在训练会话，则返回错误。
 #[wasm_bindgen]
 pub fn get_model_info() -> Result<String, String> {
     with_state(|state| {
@@ -217,21 +215,21 @@ pub fn get_model_info() -> Result<String, String> {
     })?
 }
 
-/// Get the current training step number.
+/// 获取当前训练步编号。
 ///
-/// Returns 0 if no training session exists.
+/// 若不存在训练会话，则返回 0。
 #[wasm_bindgen]
 pub fn get_current_step() -> usize {
     TRAINING_STATE.with(|cell| cell.borrow().as_ref().map(|s| s.current_step).unwrap_or(0))
 }
 
-/// Reset the training session to step 0 with a fresh model.
+/// 使用全新的模型将训练会话重置到步 0。
 ///
-/// Preserves the existing configuration.
+/// 保留现有配置。
 ///
-/// # Errors
+/// # 错误
 ///
-/// Returns an error if no training session exists.
+/// 若不存在训练会话，则返回错误。
 #[wasm_bindgen]
 pub fn reset_training() -> Result<String, String> {
     let config = with_state(|state| state.config.clone())?;
@@ -240,7 +238,7 @@ pub fn reset_training() -> Result<String, String> {
     create_training_session(&config_json)
 }
 
-// --- Internal helpers ---
+// --- 内部辅助函数 ---
 
 #[derive(serde::Serialize)]
 struct ModelInfo {
@@ -439,7 +437,7 @@ mod tests {
         let config_json = serde_json::to_string(&config).unwrap();
         create_training_session(&config_json).unwrap();
 
-        let pixels = vec![0.5f32; 64]; // 1 channel * 8 * 8
+        let pixels = vec![0.5f32; 64]; // 1 个通道 * 8 * 8
         let result = run_inference_on_data(&pixels, 1, 8, 8);
         assert!(result.is_ok(), "inference on data failed: {:?}", result);
     }

@@ -39,7 +39,7 @@ pub fn run(args: CheckpointArgs) -> Result<()> {
             if let Some(t) = checkpoint.tensors.get(*key) {
                 let numel: usize = t.shape.iter().product();
                 total_params += numel;
-                total_bytes += numel * 4; // f32
+                total_bytes += numel * 4; // f32（单精度浮点）
 
                 let shape_str = format_shape(&t.shape);
                 println!(
@@ -51,7 +51,7 @@ pub fn run(args: CheckpointArgs) -> Result<()> {
             }
         }
     } else {
-        // Summary by layer groups
+        // 按层分组汇总
         let mut groups: std::collections::BTreeMap<String, (usize, usize)> =
             std::collections::BTreeMap::new();
 

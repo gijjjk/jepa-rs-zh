@@ -4,43 +4,43 @@ description: Activate when a task changes workspace structure, crate boundaries,
 prerequisites: cargo, rustfmt, clippy
 ---
 
-# Workspace Development
+# 工作区开发
 
 <purpose>
-Route work to the smallest owning crate, keep shared-contract changes gated, and finish with the correct verification scope for this Cargo workspace.
+将工作路由到最小的所属 crate，对共享契约改动保持门控，并以适用于此 Cargo 工作区的正确验证范围收尾。
 </purpose>
 
 <context>
-- Root `Cargo.toml` defines 6 workspace members. `fuzz/` is a separate nested workspace.
-- `jepa-core` is the shared contract layer. All other library crates depend on it; `crates/jepa` depends on every library crate.
-- Public re-exports live in each crate `src/lib.rs`. Missing a re-export is a common downstream failure.
-- `Cargo.toml` files, `Cargo.lock`, `.github/workflows/`, `scripts/`, and `specs/differential/` are gated paths.
+- 根 `Cargo.toml` 定义了 6 个工作区成员。`fuzz/` 是独立的嵌套工作区。
+- `jepa-core` 是共享契约层。所有其他库 crate 都依赖它；`crates/jepa` 依赖每个库 crate。
+- 公共重新导出位于每个 crate 的 `src/lib.rs`。遗漏重新导出是常见的下游失败。
+- `Cargo.toml` 文件、`Cargo.lock`、`.github/workflows/`、`scripts/` 与 `specs/differential/` 是受门控的路径。
 </context>
 
 <procedure>
-1. Map the task to the owning crate: shared contracts -> `jepa-core`; vision models -> `jepa-vision`; training orchestration -> `jepa-train`; planning/memory -> `jepa-world`; checkpoints or ONNX -> `jepa-compat`; CLI/TUI -> `jepa`.
-2. Keep the fix inside one crate unless tests or public interfaces force a cross-crate change.
-3. If the change needs `Cargo.toml`, `Cargo.lock`, or a gated `jepa-core` public contract file, stop and get approval before editing.
-4. Add or update tests in the owning crate first. For cross-crate behavior, update producer tests before consumer code.
-5. Run the narrowest command that proves the change: `cargo test -p jepa-core`, `cargo test -p jepa-vision`, `cargo test -p jepa-compat`, or `cargo test -p jepa`.
-6. Before handoff, run `cargo check --workspace --all-targets`, `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo fmt -- --check`.
+1. 将任务映射到所属 crate：共享契约 -> `jepa-core`；视觉模型 -> `jepa-vision`；训练编排 -> `jepa-train`；规划/记忆 -> `jepa-world`；检查点或 ONNX -> `jepa-compat`；CLI/TUI -> `jepa`。
+2. 将修复保留在单个 crate 内，除非测试或公共接口强制跨 crate 改动。
+3. 若改动需要 `Cargo.toml`、`Cargo.lock` 或受门控的 `jepa-core` 公共契约文件，在编辑前停下并获取批准。
+4. 先在所属 crate 中添加或更新测试。对于跨 crate 行为，先更新生产者测试，再改消费者代码。
+5. 运行能证明改动的最窄命令：`cargo test -p jepa-core`、`cargo test -p jepa-vision`、`cargo test -p jepa-compat` 或 `cargo test -p jepa`。
+6. 交接前，运行 `cargo check --workspace --all-targets`、`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings` 与 `cargo fmt -- --check`。
 </procedure>
 
 <patterns>
 <do>
-- Reuse existing crate-local patterns before inventing new helper modules.
-- Keep cross-crate imports explicit: `use crate::...` within a crate and `use jepa_core::...` across crates.
-- Review the owning crate `src/lib.rs` whenever you add a new public type or module.
+- 在发明新的辅助模块之前，先复用现有的 crate 局部模式。
+- 保持跨 crate 导入显式：crate 内使用 `use crate::...`，跨 crate 使用 `use jepa_core::...`。
+- 每当添加新的公共类型或模块时，检查所属 crate 的 `src/lib.rs`。
 </do>
 <dont>
-- Do not move logic into `jepa-core` just because more than one crate might use it; escalate only when a stable shared contract is truly needed.
-- Do not change workspace manifests, dependency sets, or feature lists without approval.
-- Do not expand a change into `crates/jepa` unless the CLI or TUI surface actually needs to change.
+- 不要仅因为可能有不止一个 crate 使用，就把逻辑移入 `jepa-core`；仅当确实需要稳定的共享契约时才上报。
+- 未经批准，不要更改工作区清单、依赖集或特性列表。
+- 除非 CLI 或 TUI 接口确实需要改变，否则不要把改动扩展到 `crates/jepa`。
 </dont>
 </patterns>
 
 <examples>
-Example: add a helper inside `jepa-world` without changing shared contracts.
+示例：在 `jepa-world` 内添加辅助函数而不更改共享契约。
 ```rust
 impl RandomShootingConfig {
     pub fn capped(self, max_horizon: usize) -> Self {
@@ -54,15 +54,15 @@ impl RandomShootingConfig {
 </examples>
 
 <troubleshooting>
-| Symptom | Cause | Fix |
+| 症状 | 原因 | 修复 |
 |---------|-------|-----|
-| `unresolved import` after adding a type | The item is not re-exported from `src/lib.rs` | Update the owning crate `src/lib.rs` or import from the concrete module instead |
-| Downstream crate breaks after a small core edit | A shared contract changed | Re-check `jepa-core` public types, then run workspace tests |
-| Cargo waits on file locks | Multiple cargo jobs are using the same checkout | Serialize cargo commands or wait for the other process to finish |
+| 添加类型后出现 `unresolved import` | 该项未从 `src/lib.rs` 重新导出 | 更新所属 crate 的 `src/lib.rs`，或改为从具体模块导入 |
+| 小幅核心改动后下游 crate 出错 | 共享契约发生变化 | 重新检查 `jepa-core` 公共类型，然后运行工作区测试 |
+| Cargo 等待文件锁 | 多个 cargo 任务在使用同一检出 | 串行执行 cargo 命令，或等待另一进程结束 |
 </troubleshooting>
 
 <references>
-- `Cargo.toml`: workspace members and shared dependency versions
-- `crates/jepa-core/src/lib.rs`: shared public surface
-- `crates/jepa/src/lib.rs`: CLI/TUI entry points
+- `Cargo.toml`：工作区成员与共享依赖版本
+- `crates/jepa-core/src/lib.rs`：共享公共接口
+- `crates/jepa/src/lib.rs`：CLI/TUI 入口
 </references>

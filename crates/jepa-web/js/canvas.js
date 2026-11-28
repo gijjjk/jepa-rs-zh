@@ -1,12 +1,12 @@
-// canvas.js — Image input/output rendering and heatmap visualization.
+// canvas.js — 图像输入/输出渲染与热力图可视化。
 
 /**
- * Render a patch-norm heatmap on a canvas element.
+ * 在画布元素上渲染图块范数热力图。
  *
- * @param {string} canvasId - Canvas element ID.
- * @param {number[]} patchNorms - Array of per-patch L2 norms.
- * @param {number} gridH - Number of rows in the patch grid.
- * @param {number} gridW - Number of columns in the patch grid.
+ * @param {string} canvasId - 画布元素 ID。
+ * @param {number[]} patchNorms - 每个图块的 L2 范数数组。
+ * @param {number} gridH - 图块网格的行数。
+ * @param {number} gridW - 图块网格的列数。
  */
 function renderHeatmap(canvasId, patchNorms, gridH, gridW) {
     const canvas = document.getElementById(canvasId);
@@ -16,7 +16,7 @@ function renderHeatmap(canvasId, patchNorms, gridH, gridW) {
     const cellW = canvas.width / gridW;
     const cellH = canvas.height / gridH;
 
-    // Normalize values to [0, 1].
+    // 将数值归一化到 [0, 1]。
     const minVal = Math.min(...patchNorms);
     const maxVal = Math.max(...patchNorms);
     const range = maxVal - minVal || 1;
@@ -26,7 +26,7 @@ function renderHeatmap(canvasId, patchNorms, gridH, gridW) {
             const idx = row * gridW + col;
             const normalized = (patchNorms[idx] - minVal) / range;
 
-            // Viridis-inspired colormap.
+            // 受 Viridis 启发的颜色映射。
             const r = Math.round(68 + normalized * (253 - 68));
             const g = Math.round(1 + normalized * (231 - 1));
             const b = Math.round(84 + (1 - normalized) * (168 - 84));
@@ -43,10 +43,10 @@ function renderHeatmap(canvasId, patchNorms, gridH, gridW) {
 }
 
 /**
- * Display inference statistics in the stats grid.
+ * 在统计信息网格中显示推理统计结果。
  *
- * @param {string} containerId - Stats container element ID.
- * @param {Object} result - InferenceResult from WASM.
+ * @param {string} containerId - 统计信息容器元素 ID。
+ * @param {Object} result - 来自 WASM 的 InferenceResult。
  */
 function displayInferenceStats(containerId, result) {
     const container = document.getElementById(containerId);
@@ -68,9 +68,9 @@ function displayInferenceStats(containerId, result) {
 }
 
 /**
- * Set up the drawing canvas with mouse/touch event handlers.
+ * 为绘图画布设置鼠标/触摸事件处理器。
  *
- * @param {string} canvasId - Canvas element ID.
+ * @param {string} canvasId - 画布元素 ID。
  */
 function initDrawCanvas(canvasId) {
     const canvas = document.getElementById(canvasId);
@@ -79,7 +79,7 @@ function initDrawCanvas(canvasId) {
     const ctx = canvas.getContext('2d');
     let drawing = false;
 
-    // White background
+    // 背景
     ctx.fillStyle = '#1a1d28';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -127,9 +127,9 @@ function initDrawCanvas(canvasId) {
 }
 
 /**
- * Clear the drawing canvas.
+ * 清空绘图画布。
  *
- * @param {string} canvasId - Canvas element ID.
+ * @param {string} canvasId - 画布元素 ID。
  */
 function clearDrawCanvas(canvasId) {
     const canvas = document.getElementById(canvasId);
@@ -141,19 +141,19 @@ function clearDrawCanvas(canvasId) {
 }
 
 /**
- * Get pixel data from a canvas as a Float32Array in CHW format.
+ * 以 CHW 格式的 Float32Array 获取画布的像素数据。
  *
- * @param {string} canvasId - Canvas element ID.
- * @param {number} channels - Number of output channels.
- * @param {number} targetH - Target height.
- * @param {number} targetW - Target width.
- * @returns {Float32Array} Pixel data in CHW order, normalized to [0, 1].
+ * @param {string} canvasId - 画布元素 ID。
+ * @param {number} channels - 输出通道数。
+ * @param {number} targetH - 目标高度。
+ * @param {number} targetW - 目标宽度。
+ * @returns {Float32Array} 按 CHW 顺序排列、归一化到 [0, 1] 的像素数据。
  */
 function getCanvasPixelsCHW(canvasId, channels, targetH, targetW) {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return new Float32Array(0);
 
-    // Create temporary canvas at target size.
+    // 创建目标尺寸的临时画布。
     const tmpCanvas = document.createElement('canvas');
     tmpCanvas.width = targetW;
     tmpCanvas.height = targetH;
@@ -169,8 +169,8 @@ function getCanvasPixelsCHW(canvasId, channels, targetH, targetW) {
         for (let row = 0; row < targetH; row++) {
             for (let col = 0; col < targetW; col++) {
                 const rgbaIdx = (row * targetW + col) * 4;
-                // For single channel, use grayscale (average of RGB).
-                // For 3 channels, use R, G, B directly.
+                // 单通道时使用灰度（RGB 平均值）。
+                // 3 通道时直接使用 R、G、B。
                 let value;
                 if (channels === 1) {
                     value = (pixels[rgbaIdx] + pixels[rgbaIdx + 1] + pixels[rgbaIdx + 2]) / (3 * 255);
@@ -186,10 +186,10 @@ function getCanvasPixelsCHW(canvasId, channels, targetH, targetW) {
 }
 
 /**
- * Load an image file into a canvas for preview.
+ * 将图像文件加载到画布中用于预览。
  *
- * @param {File} file - Image file from file input.
- * @param {string} canvasId - Canvas element ID.
+ * @param {File} file - 来自文件输入控件的图像文件。
+ * @param {string} canvasId - 画布元素 ID。
  */
 function loadImageToCanvas(file, canvasId) {
     const canvas = document.getElementById(canvasId);
@@ -202,7 +202,7 @@ function loadImageToCanvas(file, canvasId) {
         const img = new Image();
         img.onload = function() {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-            // Draw image scaled to fit canvas while preserving aspect ratio.
+            // 缩放图像以适配画布，同时保持宽高比。
             const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
             const w = img.width * scale;
             const h = img.height * scale;

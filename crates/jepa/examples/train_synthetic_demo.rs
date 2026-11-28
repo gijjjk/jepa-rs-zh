@@ -1,9 +1,9 @@
-//! Run the real `jepa train` synthetic fallback path.
+//! 运行真实的 `jepa train` 合成数据回退路径。
 //!
-//! This keeps the full strict masked-image optimizer/EMA training loop, but
-//! uses random tensors instead of loading a dataset from disk.
+//! 该示例保留完整的严格掩码图像优化器/EMA 训练循环，但使用随机张量，
+//! 而非从磁盘加载数据集。
 //!
-//! Run with:
+//! 运行方式：
 //!
 //! ```bash
 //! cargo run -p jepa --example train_synthetic_demo

@@ -1,6 +1,6 @@
-//! Criterion benchmarks for jepa-vision operations.
+//! jepa-vision 操作的 Criterion 基准测试。
 //!
-//! Run with: `cargo bench -p jepa-vision`
+//! 运行方式：`cargo bench -p jepa-vision`
 
 use std::hint::black_box;
 
@@ -24,7 +24,7 @@ fn device() -> burn_ndarray::NdArrayDevice {
     burn_ndarray::NdArrayDevice::Cpu
 }
 
-// --- Patch Embedding Benchmarks ---
+// --- 图块嵌入基准测试 ---
 
 fn bench_patch_embedding(c: &mut Criterion) {
     let mut group = c.benchmark_group("vision/patch_embed");
@@ -53,12 +53,12 @@ fn bench_patch_embedding(c: &mut Criterion) {
     group.finish();
 }
 
-// --- ViT Encoder Benchmarks ---
+// --- ViT 编码器基准测试 ---
 
 fn bench_vit_encoder(c: &mut Criterion) {
     let mut group = c.benchmark_group("vision/vit_encoder");
 
-    // Tiny config for fast benchmarking
+    // 用于快速基准测试的微型配置
     let config = VitConfig::tiny_test();
     let encoder = config.init::<B>(&device());
 
@@ -80,7 +80,7 @@ fn bench_vit_encoder(c: &mut Criterion) {
     group.finish();
 }
 
-// --- Predictor Benchmarks ---
+// --- 预测器基准测试 ---
 
 fn bench_predictor(c: &mut Criterion) {
     let mut group = c.benchmark_group("vision/predictor");

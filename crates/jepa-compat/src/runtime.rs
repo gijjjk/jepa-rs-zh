@@ -1,19 +1,18 @@
-//! ONNX runtime execution for JEPA models.
+//! JEPA 模型的 ONNX 运行时执行。
 //!
-//! Provides model loading and inference execution using the [`tract-onnx`]
-//! inference engine. This module bridges exported ONNX models (from PyTorch
-//! or other frameworks) with Rust-native inference.
+//! 使用 [`tract-onnx`] 推理引擎提供模型加载和推理执行。本模块将导出的
+//! ONNX 模型（来自 PyTorch 或其他框架）与 Rust 原生推理桥接起来。
 //!
-//! ## Workflow
+//! ## 工作流程
 //!
-//! 1. Export a pretrained JEPA model to ONNX (e.g. `scripts/export_ijepa_onnx.py`).
-//! 2. Load the ONNX model with [`OnnxSession::from_path`].
-//! 3. Run inference with [`OnnxSession::run_f32`] or [`OnnxSession::run_f32_multi`].
+//! 1. 将预训练 JEPA 模型导出为 ONNX（例如 `scripts/export_ijepa_onnx.py`）。
+//! 2. 使用 [`OnnxSession::from_path`] 加载 ONNX 模型。
+//! 3. 使用 [`OnnxSession::run_f32`] 或 [`OnnxSession::run_f32_multi`] 运行推理。
 //!
-//! You can also inspect a model without running it via the
-//! `inspect_model` and `validate_model` free functions in [`crate::onnx`].
+//! 也可以通过 [`crate::onnx`] 中的 `inspect_model` 和 `validate_model`
+//! 自由函数，在不运行模型的情况下检查模型。
 //!
-//! ## Example
+//! ## 示例
 //!
 //! ```no_run
 //! use jepa_compat::runtime::OnnxSession;
@@ -36,19 +35,19 @@ use tract_onnx::prelude::*;
 
 use crate::onnx::{OnnxDtype, OnnxModelInfo, OnnxTensorInfo};
 
-/// Errors from ONNX runtime operations.
+/// ONNX 运行时操作产生的错误。
 #[derive(Debug, thiserror::Error)]
 pub enum RuntimeError {
-    /// The ONNX file could not be read or parsed.
+    /// 无法读取或解析 ONNX 文件。
     #[error("failed to load ONNX model: {reason}")]
     LoadError { reason: String },
-    /// Model optimization failed.
+    /// 模型优化失败。
     #[error("failed to optimize model: {reason}")]
     OptimizationError { reason: String },
-    /// Inference execution failed.
+    /// 推理执行失败。
     #[error("inference failed: {reason}")]
     InferenceError { reason: String },
-    /// Input shape does not match what the model expects.
+    /// 输入形状与模型期望的形状不匹配。
     #[error("input shape mismatch: expected {expected:?}, got {actual:?}")]
     InputShapeMismatch {
         expected: Vec<i64>,
@@ -56,29 +55,29 @@ pub enum RuntimeError {
     },
 }
 
-/// Output from ONNX model inference.
+/// ONNX 模型推理的输出。
 #[derive(Debug, Clone)]
 pub struct InferenceOutput {
-    /// The output tensor data as f32 values.
+    /// 以 f32 值表示的输出张量数据。
     pub data: Vec<f32>,
-    /// The shape of the output tensor.
+    /// 输出张量的形状。
     pub shape: Vec<usize>,
 }
 
 impl InferenceOutput {
-    /// Total number of elements.
+    /// 元素总数。
     pub fn len(&self) -> usize {
         self.data.len()
     }
 
-    /// Whether the output is empty.
+    /// 输出是否为空。
     pub fn is_empty(&self) -> bool {
         self.data.is_empty()
     }
 
-    /// Reshape the output as a 2D slice: `[tokens, embed_dim]`.
+    /// 将输出重塑为二维切片：`[tokens, embed_dim]`。
     ///
-    /// Assumes the output shape is `[batch, tokens, embed_dim]` with batch=1.
+    /// 假定输出形状为 `[batch, tokens, embed_dim]`，且 batch=1。
     pub fn as_token_embeddings(&self) -> Option<(&[f32], usize, usize)> {
         if self.shape.len() == 3 && self.shape[0] == 1 {
             let tokens = self.shape[1];
@@ -89,9 +88,9 @@ impl InferenceOutput {
         }
     }
 
-    /// Get the batch, tokens, and embed_dim dimensions for 3D outputs.
+    /// 获取三维输出的 batch、tokens 和 embed_dim 维度。
     ///
-    /// Returns `(batch, tokens, embed_dim)` for shape `[batch, tokens, embed_dim]`.
+    /// 对于形状 `[batch, tokens, embed_dim]`，返回 `(batch, tokens, embed_dim)`。
     pub fn as_batched_embeddings(&self) -> Option<(usize, usize, usize)> {
         if self.shape.len() == 3 {
             Some((self.shape[0], self.shape[1], self.shape[2]))
@@ -101,18 +100,18 @@ impl InferenceOutput {
     }
 }
 
-/// Metadata about a loaded ONNX session.
+/// 已加载 ONNX 会话的元数据。
 #[derive(Debug, Clone)]
 pub struct SessionInfo {
-    /// Model name from the ONNX graph.
+    /// ONNX 计算图中的模型名称。
     pub name: String,
-    /// Producer that created the ONNX model.
+    /// 创建 ONNX 模型的生成者。
     pub producer: String,
-    /// ONNX opset version.
+    /// ONNX opset 版本。
     pub opset_version: i64,
-    /// Input tensor specifications.
+    /// 输入张量规格。
     pub inputs: Vec<OnnxTensorInfo>,
-    /// Output tensor specifications.
+    /// 输出张量规格。
     pub outputs: Vec<OnnxTensorInfo>,
 }
 
@@ -128,13 +127,13 @@ impl From<OnnxModelInfo> for SessionInfo {
     }
 }
 
-/// Type alias for the optimized tract model plan.
+/// 优化后的 tract 模型计划的类型别名。
 type TypedPlan = tract_onnx::tract_core::plan::SimplePlan<TypedFact, Box<dyn TypedOp>>;
 
-/// An ONNX model session ready for inference.
+/// 可供推理的 ONNX 模型会话。
 ///
-/// Wraps a tract-onnx optimized model plan. The model is loaded, validated,
-/// and optimized at construction time so that [`run`](Self::run_f32) is fast.
+/// 封装 tract-onnx 优化后的模型计划。模型在构造时即被加载、验证并优化，
+/// 从而使 [`run`](Self::run_f32) 更快。
 #[derive(Clone)]
 pub struct OnnxSession {
     plan: Arc<TypedPlan>,
@@ -150,11 +149,10 @@ impl std::fmt::Debug for OnnxSession {
 }
 
 impl OnnxSession {
-    /// Load an ONNX model from a file path.
+    /// 从文件路径加载 ONNX 模型。
     ///
-    /// The model is parsed, type-checked, optimized, and compiled into
-    /// a runnable plan. Input shapes must be fully specified in the ONNX
-    /// model (no dynamic dimensions).
+    /// 模型会被解析、类型检查、优化，并编译为可运行的计划。必须在 ONNX
+    /// 模型中完整指定输入形状（不允许动态维度）。
     pub fn from_path(path: impl AsRef<Path>) -> Result<Self, RuntimeError> {
         let path = path.as_ref();
         let info = OnnxModelInfo::from_file(path).map_err(|e| RuntimeError::LoadError {
@@ -181,10 +179,10 @@ impl OnnxSession {
         })
     }
 
-    /// Load an ONNX model from a file, overriding the input shape.
+    /// 从文件加载 ONNX 模型，并覆盖输入形状。
     ///
-    /// Use this when the ONNX model has dynamic dimensions (e.g., variable
-    /// batch size) that need to be fixed for execution.
+    /// 当 ONNX 模型包含需要为执行而固定的动态维度（例如可变批大小（batch size））时，
+    /// 请使用此方法。
     pub fn from_path_with_input_shape(
         path: impl AsRef<Path>,
         input_shape: &[usize],
@@ -221,19 +219,19 @@ impl OnnxSession {
         })
     }
 
-    /// Get metadata about the loaded model.
+    /// 获取已加载模型的元数据。
     pub fn info(&self) -> &SessionInfo {
         &self.info
     }
 
-    /// Run inference with f32 input data.
+    /// 使用 f32 输入数据运行推理。
     ///
-    /// # Arguments
-    /// * `input_shape` - Shape of the input tensor (e.g., `[1, 3, 224, 224]`)
-    /// * `input_data` - Flat f32 data matching the input shape
+    /// # 参数
+    /// * `input_shape` - 输入张量的形状（例如 `[1, 3, 224, 224]`）
+    /// * `input_data` - 与输入形状匹配的扁平 f32 数据
     ///
-    /// # Returns
-    /// The first output tensor from the model.
+    /// # 返回
+    /// 模型的第一个输出张量。
     pub fn run_f32(
         &self,
         input_shape: &[usize],
@@ -282,12 +280,12 @@ impl OnnxSession {
         })
     }
 
-    /// Run inference with multiple f32 inputs.
+    /// 使用多个 f32 输入运行推理。
     ///
-    /// Use this for ONNX models that accept more than one input tensor.
-    /// Each entry in `inputs` is a `(shape, data)` pair.
+    /// 用于接受多个输入张量的 ONNX 模型。
+    /// `inputs` 中的每个条目是一个 `(shape, data)` 对。
     ///
-    /// Returns the first output tensor.
+    /// 返回第一个输出张量。
     pub fn run_f32_multi_input(
         &self,
         inputs: &[(&[usize], &[f32])],
@@ -336,7 +334,7 @@ impl OnnxSession {
         })
     }
 
-    /// Run inference and return all output tensors.
+    /// 运行推理并返回所有输出张量。
     pub fn run_f32_multi(
         &self,
         input_shape: &[usize],
@@ -387,16 +385,15 @@ impl OnnxSession {
     }
 }
 
-/// An ONNX-backed encoder that implements the [`jepa_core::Encoder`] trait.
+/// 实现 [`jepa_core::Encoder`] trait 的基于 ONNX 的编码器。
 ///
-/// Wraps an [`OnnxSession`] to run inference through an exported ONNX model
-/// and produce [`jepa_core::Representation`] outputs compatible with the JEPA pipeline.
+/// 封装 [`OnnxSession`]，通过导出的 ONNX 模型运行推理，并生成与 JEPA
+/// 流水线兼容的 [`jepa_core::Representation`] 输出。
 ///
-/// The encoder accepts `Tensor<B, 4>` image inputs with shape
-/// `[batch, channels, height, width]` and returns representations with shape
-/// `[batch, tokens, embed_dim]`.
+/// 编码器接受形状为 `[batch, channels, height, width]` 的 `Tensor<B, 4>`
+/// 图像输入，并返回形状为 `[batch, tokens, embed_dim]` 的表示。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```no_run
 /// use jepa_compat::runtime::OnnxEncoder;
@@ -431,20 +428,19 @@ impl std::fmt::Debug for OnnxEncoder {
 }
 
 impl OnnxEncoder {
-    /// Create an encoder from an ONNX model file.
+    /// 从 ONNX 模型文件创建编码器。
     ///
-    /// The model must have a single output with shape `[batch, tokens, embed_dim]`.
-    /// The embedding dimension is inferred from the output specification.
+    /// 模型必须具有形状为 `[batch, tokens, embed_dim]` 的单个输出。
+    /// 嵌入维度从输出规格推断。
     pub fn from_path(path: impl AsRef<Path>) -> Result<Self, RuntimeError> {
         let session = OnnxSession::from_path(&path)?;
         let embed_dim = Self::infer_embed_dim(&session)?;
         Ok(Self { session, embed_dim })
     }
 
-    /// Create an encoder from an ONNX model file, overriding the input shape.
+    /// 从 ONNX 模型文件创建编码器，并覆盖输入形状。
     ///
-    /// Use this when the ONNX model has dynamic dimensions that need to be
-    /// fixed for execution.
+    /// 当 ONNX 模型包含需要为执行而固定的动态维度时，请使用此方法。
     pub fn from_path_with_input_shape(
         path: impl AsRef<Path>,
         input_shape: &[usize],
@@ -454,26 +450,25 @@ impl OnnxEncoder {
         Ok(Self { session, embed_dim })
     }
 
-    /// Create an encoder from an existing [`OnnxSession`].
+    /// 从现有的 [`OnnxSession`] 创建编码器。
     pub fn from_session(session: OnnxSession) -> Result<Self, RuntimeError> {
         let embed_dim = Self::infer_embed_dim(&session)?;
         Ok(Self { session, embed_dim })
     }
 
-    /// Get the underlying session metadata.
+    /// 获取底层会话元数据。
     pub fn info(&self) -> &SessionInfo {
         self.session.info()
     }
 
-    /// Get the output embedding dimension.
+    /// 获取输出嵌入维度。
     pub fn embed_dim(&self) -> usize {
         self.embed_dim
     }
 
-    /// Run inference on raw f32 data and return an [`InferenceOutput`].
+    /// 对原始 f32 数据运行推理并返回 [`InferenceOutput`]。
     ///
-    /// This is a lower-level method for callers who don't need the
-    /// burn `Encoder` trait integration.
+    /// 这是面向不需要 burn `Encoder` trait 集成的调用者的底层方法。
     pub fn run_raw(
         &self,
         input_shape: &[usize],
@@ -491,8 +486,8 @@ impl OnnxEncoder {
                 reason: "model has no outputs".to_string(),
             })?;
 
-        // For 3D output [batch, tokens, embed_dim], take the last dim.
-        // For 2D output [batch, embed_dim], take the last dim.
+        // 对于三维输出 [batch, tokens, embed_dim]，取最后一维。
+        // 对于二维输出 [batch, embed_dim]，取最后一维。
         let dim = output.shape.last().copied().unwrap_or(0);
         if dim <= 0 {
             return Err(RuntimeError::LoadError {
@@ -510,25 +505,25 @@ impl OnnxEncoder {
 impl<B: burn::tensor::backend::Backend> jepa_core::Encoder<B> for OnnxEncoder {
     type Input = burn::tensor::Tensor<B, 4>;
 
-    /// Encode a batch of images through the ONNX model.
+    /// 通过 ONNX 模型编码一批图像。
     ///
-    /// # Panics
+    /// # Panics（恐慌）
     ///
-    /// This method panics if:
-    /// - The input tensor cannot be converted to f32 data (invariant violation:
-    ///   burn tensors should always be extractable).
-    /// - ONNX inference fails at runtime (e.g., the model is incompatible with
-    ///   the input shape). Use [`OnnxEncoder::run_raw`] for a fallible alternative.
-    /// - The ONNX model produces output with rank other than 2 or 3.
+    /// 本方法在以下情况下会恐慌：
+    /// - 输入张量无法转换为 f32 数据（违反不变式：
+    ///   burn 张量应始终可提取）。
+    /// - ONNX 推理在运行时失败（例如模型与
+    ///   输入形状不兼容）。可失败替代方案请使用 [`OnnxEncoder::run_raw`]。
+    /// - ONNX 模型产生的输出秩不是 2 或 3。
     ///
-    /// The `Encoder` trait does not support fallible encoding, so these panics
-    /// are unavoidable at the trait boundary. Validate inputs before calling.
+    /// `Encoder` trait 不支持可失败编码，因此这些恐慌
+    /// 在 trait 边界处不可避免。调用前请先校验输入。
     fn encode(&self, input: &burn::tensor::Tensor<B, 4>) -> jepa_core::Representation<B> {
         let dims = input.dims();
         let device = input.device();
         let batch = dims[0];
 
-        // Invariant: burn tensors are always extractable to their element type.
+        // 不变式：burn 张量始终可提取为其元素类型。
         let input_data: Vec<f32> = input
             .clone()
             .reshape([dims.iter().product::<usize>()])
@@ -536,8 +531,8 @@ impl<B: burn::tensor::backend::Backend> jepa_core::Encoder<B> for OnnxEncoder {
             .to_vec()
             .expect("burn tensor extraction to f32 failed — this is a burn backend bug");
 
-        // Tract does not reliably support dynamic batch sizes, so we run
-        // batch-1 inference in a loop and concatenate results when batch > 1.
+        // Tract 无法可靠支持动态批大小，因此我们
+        // 以批大小 1 在循环中推理，并在 batch > 1 时拼接结果。
         if batch == 1 {
             let output = self
                 .session
@@ -566,7 +561,7 @@ impl<B: burn::tensor::backend::Backend> jepa_core::Encoder<B> for OnnxEncoder {
                 ),
             }
         } else {
-            // Process each batch element individually and concatenate.
+            // 逐个处理每个批次元素并拼接。
             let single_len: usize = dims[1] * dims[2] * dims[3];
             let mut all_data: Vec<f32> = Vec::new();
             let mut out_tokens = 0usize;
@@ -608,9 +603,9 @@ impl<B: burn::tensor::backend::Backend> jepa_core::Encoder<B> for OnnxEncoder {
     }
 }
 
-/// Summary of an ONNX model without loading the full runtime.
+/// ONNX 模型的摘要，无需加载完整运行时。
 ///
-/// Lighter weight than [`OnnxSession`] — only parses model metadata.
+/// 比 [`OnnxSession`] 更轻量 —— 仅解析模型元数据。
 pub fn inspect_model(path: impl AsRef<Path>) -> Result<SessionInfo, RuntimeError> {
     let info = OnnxModelInfo::from_file(path).map_err(|e| RuntimeError::LoadError {
         reason: e.to_string(),
@@ -618,7 +613,7 @@ pub fn inspect_model(path: impl AsRef<Path>) -> Result<SessionInfo, RuntimeError
     Ok(info.into())
 }
 
-/// Human-readable summary of model metadata.
+/// 模型元数据的人类可读摘要。
 pub fn format_model_summary(info: &SessionInfo) -> String {
     let mut s = String::new();
     s.push_str(&format!("Model: {}\n", info.name));
@@ -651,7 +646,7 @@ pub fn format_model_summary(info: &SessionInfo) -> String {
     s
 }
 
-/// Validate that an ONNX model file is loadable and report diagnostics.
+/// 校验 ONNX 模型文件是否可加载并报告诊断信息。
 pub fn validate_model(path: impl AsRef<Path>) -> Result<Vec<String>, RuntimeError> {
     let path = path.as_ref();
     let mut diagnostics = Vec::new();
@@ -819,7 +814,7 @@ mod tests {
 
     #[test]
     fn test_onnx_encoder_infer_embed_dim_from_session_info() {
-        // Verify embed_dim inference logic by creating a SessionInfo directly.
+        // 通过直接创建 SessionInfo 来验证 embed_dim 推断逻辑。
         let info = SessionInfo {
             name: "test".to_string(),
             producer: "test".to_string(),
@@ -835,7 +830,7 @@ mod tests {
                 dtype: OnnxDtype::Float32,
             }],
         };
-        // The last dimension of the first output is the embed_dim.
+        // 第一个输出的最后一维即 embed_dim。
         let embed_dim = info.outputs[0].shape.last().copied().unwrap_or(0);
         assert_eq!(embed_dim, 768);
     }

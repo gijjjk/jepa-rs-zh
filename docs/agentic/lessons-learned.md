@@ -1,15 +1,15 @@
-# Lessons Learned
+# 经验教训
 
-Living document for recurring failure patterns, verified fixes, and reusable debugging shortcuts.
+用于记录反复出现的失败模式、已验证的修复以及可复用的调试捷径的持续更新文档。
 
-Entry format:
-- `YYYY-MM-DD`: lesson — implication or rule
+条目格式：
+- `YYYY-MM-DD`：经验 — 含义或规则
 
-Entries:
-- `2026-03-13`: If a change touches mask flow or target indexing, verify both targeted tests and parity fixtures — run crate-local tests and `scripts/run_parity_suite.sh` before considering the change complete.
-- `2026-03-13`: New public types often need `src/lib.rs` re-exports — unresolved imports after an otherwise-correct implementation usually mean the public surface was not updated.
-- `2026-03-13`: Concurrent cargo commands can block each other in the same checkout — serialize heavy verification jobs when multiple agents share the repo.
-- `2026-03-14`: burn 0.20.1 does not expose `nn::GruCell` — implement GRU gate equations manually with Linear layers and sigmoid/tanh activations when needed (e.g. slot attention refinement).
-- `2026-03-14`: `Tensor::squeeze::<N>(dim)` in burn 0.20 takes zero arguments — use `.reshape([...])` with explicit dimensions instead of squeeze for rank reduction.
-- `2026-03-14`: When adding new enum variants to `ValueEnum`-derived CLI enums, search for all match statements on that enum across the crate — missing arms cause compile errors in command handlers, not just in the enum definition file.
-- `2026-03-16`: Validate browser-visible config and tensor shapes at the WASM boundary — otherwise malformed JS input reaches deep tensor reshape and encoder code, turning a caller error into an opaque runtime failure.
+条目：
+- `2026-03-13`：如果某项改动涉及掩码流程或目标索引，需同时验证针对性测试与一致性夹具 — 在认为改动完成之前，运行 crate 本地测试与 `scripts/run_parity_suite.sh`。
+- `2026-03-13`：新增公共类型通常需要在 `src/lib.rs` 中重新导出 — 实现本身正确但出现未解析的导入，通常意味着公共接口未更新。
+- `2026-03-13`：并发的 cargo 命令在同一检出中可能相互阻塞 — 多个 agent 共用仓库时，应串行执行繁重的验证任务。
+- `2026-03-14`：burn 0.20.1 未暴露 `nn::GruCell` — 需要时（例如槽位注意力细化）用 Linear 层与 sigmoid/tanh 激活手动实现 GRU 门控方程。
+- `2026-03-14`：burn 0.20 中的 `Tensor::squeeze::<N>(dim)` 接受零个参数 — 降维时使用带显式维度的 `.reshape([...])` 而非 squeeze。
+- `2026-03-14`：向由 `ValueEnum` 派生的 CLI 枚举添加新变体时，需在 crate 内搜索该枚举的所有 match 语句 — 缺失分支会在命令处理程序中引发编译错误，而不只是枚举定义文件。
+- `2026-03-16`：在 WASM 边界校验浏览器可见的配置与张量形状 — 否则畸形的 JS 输入会深入到张量 reshape 与编码器代码，把调用方错误变成难以理解的运行时失败。

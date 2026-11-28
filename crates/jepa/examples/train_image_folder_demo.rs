@@ -1,10 +1,10 @@
-//! Run the real `jepa train` image-folder path against a tiny generated dataset.
+//! 针对一个微型生成数据集运行真实的 `jepa train` 图像文件夹路径。
 //!
-//! This example creates a recursive dataset directory with a handful of PNG
-//! files under `target/example-data/jepa/demo-image-folder`, then feeds that
-//! directory into the same strict training command used by the CLI.
+//! 该示例在 `target/example-data/jepa/demo-image-folder` 下创建一个
+//! 包含少量 PNG 文件的递归数据集目录，然后将该目录传入
+//! CLI 所用的同一严格训练命令。
 //!
-//! Run with:
+//! 运行方式：
 //!
 //! ```bash
 //! cargo run -p jepa --example train_image_folder_demo

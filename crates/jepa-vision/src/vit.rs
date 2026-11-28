@@ -1,12 +1,12 @@
-//! Vision Transformer (ViT) encoder for JEPA.
+//! 用于 JEPA 的视觉 Transformer（ViT）编码器。
 //!
-//! Converts an image into a sequence of patch-level representations:
+//! 将图像转换为图块级表示序列：
 //!
 //! ```text
 //! [B, C, H, W] → PatchEmbedding → 2D RoPE → N × TransformerBlock → LayerNorm → [B, S, D]
 //! ```
 //!
-//! | Preset | Layers | Dim | Heads | Params |
+//! | 预设 | 层数 | 维度 | 头数 | 参数量 |
 //! |--------|--------|-----|-------|--------|
 //! | `tiny_test` | 2 | 32 | 4 | ~12 K |
 //! | `vit_small_patch16` | 12 | 384 | 6 | ~22 M |
@@ -15,12 +15,12 @@
 //! | `vit_huge_patch14` | 32 | 1280 | 16 | ~632 M |
 //! | `vit_giant_patch16` | 40 | 1408 | 16 | ~1.0 B |
 //!
-//! Two forward paths:
-//! - [`VitEncoder::forward`] — encode all patches (inference).
-//! - [`VitEncoder::forward_visible_tokens`] — encode only visible patches
-//!   (efficient masked training with pre-encoder token filtering).
+//! 两条前向路径：
+//! - [`VitEncoder::forward`] — 编码所有图块（推理）。
+//! - [`VitEncoder::forward_visible_tokens`] — 仅编码可见图块
+//!   （通过编码器前的 token 过滤实现高效的掩码训练）。
 //!
-//! Reference: Dosovitskiy et al. (2021), *An Image is Worth 16x16 Words*.
+//! 参考文献：Dosovitskiy et al. (2021)，*An Image is Worth 16x16 Words*。
 
 use std::collections::HashMap;
 
@@ -38,7 +38,7 @@ use crate::patch::{PatchEmbedding, PatchEmbeddingConfig};
 use crate::rope::{RotaryPositionEncoding2D, RotaryPositionEncoding2DConfig};
 use crate::token_ops::gather_token_sequence;
 
-/// Errors returned when loading a ViT encoder from named tensors.
+/// 从命名张量加载 ViT 编码器时返回的错误。
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 pub enum VitLoadError {
     #[error("missing checkpoint tensor `{0}`")]
@@ -53,9 +53,9 @@ pub enum VitLoadError {
     },
 }
 
-/// Configuration for a Vision Transformer encoder.
+/// 视觉 Transformer 编码器的配置。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_vision::vit::VitConfig;
@@ -71,28 +71,28 @@ pub enum VitLoadError {
 /// ```
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct VitConfig {
-    /// Number of input channels (e.g., 3 for RGB).
+    /// 输入通道数（例如 RGB 为 3）。
     pub in_channels: usize,
-    /// Input image height in pixels.
+    /// 输入图像高度（像素）。
     pub image_height: usize,
-    /// Input image width in pixels.
+    /// 输入图像宽度（像素）。
     pub image_width: usize,
-    /// Patch size `(height, width)`.
+    /// 图块尺寸 `(height, width)`。
     pub patch_size: (usize, usize),
-    /// Embedding dimension.
+    /// 嵌入维度。
     pub embed_dim: usize,
-    /// Number of transformer layers.
+    /// Transformer 层数。
     pub num_layers: usize,
-    /// Number of attention heads.
+    /// 注意力头数。
     pub num_heads: usize,
-    /// MLP hidden dimension (typically 4 * embed_dim).
+    /// MLP 隐藏维度（通常为 4 * embed_dim）。
     pub mlp_dim: usize,
-    /// Dropout rate (not used during inference).
+    /// Dropout 比率（推理期间不使用）。
     pub dropout: f64,
 }
 
 impl VitConfig {
-    /// Create a ViT-Base/16 config for 224x224 images.
+    /// 为 224x224 图像创建 ViT-Base/16 配置。
     pub fn vit_base_patch16() -> Self {
         Self {
             in_channels: 3,
@@ -107,7 +107,7 @@ impl VitConfig {
         }
     }
 
-    /// Create a ViT-Small/16 config for 224x224 images.
+    /// 为 224x224 图像创建 ViT-Small/16 配置。
     pub fn vit_small_patch16() -> Self {
         Self {
             in_channels: 3,
@@ -122,9 +122,9 @@ impl VitConfig {
         }
     }
 
-    /// Create a ViT-Large/16 config for 224x224 images.
+    /// 为 224x224 图像创建 ViT-Large/16 配置。
     ///
-    /// Matches the architecture used in Facebook Research I-JEPA ViT-L/16.
+    /// 与 Facebook Research I-JEPA ViT-L/16 所用架构一致。
     pub fn vit_large_patch16() -> Self {
         Self {
             in_channels: 3,
@@ -139,10 +139,10 @@ impl VitConfig {
         }
     }
 
-    /// Create a ViT-Huge/14 config for 224x224 images.
+    /// 为 224x224 图像创建 ViT-Huge/14 配置。
     ///
-    /// Matches the architecture used in Facebook Research I-JEPA ViT-H/14
-    /// (the primary model released with the I-JEPA paper).
+    /// 与 Facebook Research I-JEPA ViT-H/14 所用架构一致
+    /// （I-JEPA 论文随附发布的主要模型）。
     pub fn vit_huge_patch14() -> Self {
         Self {
             in_channels: 3,
@@ -157,9 +157,9 @@ impl VitConfig {
         }
     }
 
-    /// Create a ViT-Huge/16 config for 448x448 images.
+    /// 为 448x448 图像创建 ViT-Huge/16 配置。
     ///
-    /// Matches the architecture used in Facebook Research I-JEPA ViT-H/16-448.
+    /// 与 Facebook Research I-JEPA ViT-H/16-448 所用架构一致。
     pub fn vit_huge_patch16_448() -> Self {
         Self {
             in_channels: 3,
@@ -174,9 +174,9 @@ impl VitConfig {
         }
     }
 
-    /// Create a ViT-Giant/16 config for 224x224 images.
+    /// 为 224x224 图像创建 ViT-Giant/16 配置。
     ///
-    /// Matches the architecture used in Facebook Research I-JEPA ViT-G/16.
+    /// 与 Facebook Research I-JEPA ViT-G/16 所用架构一致。
     pub fn vit_giant_patch16() -> Self {
         Self {
             in_channels: 3,
@@ -191,7 +191,7 @@ impl VitConfig {
         }
     }
 
-    /// Create a minimal config for testing.
+    /// 创建用于测试的最小配置。
     pub fn tiny_test() -> Self {
         Self {
             in_channels: 1,
@@ -214,7 +214,7 @@ impl VitConfig {
         self.image_width / self.patch_size.1
     }
 
-    /// Initialize a [`VitEncoder`] module.
+    /// 初始化 [`VitEncoder`] 模块。
     pub fn init<B: Backend>(&self, device: &B::Device) -> VitEncoder<B> {
         let patch_embed_config = PatchEmbeddingConfig::new(
             self.in_channels,
@@ -254,67 +254,66 @@ impl VitConfig {
     }
 }
 
-/// Vision Transformer encoder.
+/// 视觉 Transformer 编码器。
 ///
-/// Maps images to patch-level representations via:
-/// 1. Patch embedding (linear projection of flattened patches)
-/// 2. 2D Rotary Position Encoding
-/// 3. Stack of transformer blocks (self-attention + MLP)
-/// 4. Final layer normalization
+/// 通过以下步骤将图像映射为图块级表示：
+/// 1. 图块嵌入（对展平图块做线性投影）
+/// 2. 2D 旋转位置编码
+/// 3. 堆叠的 Transformer 块（自注意力 + MLP）
+/// 4. 最终层归一化
 ///
-/// Output shape: `[batch, num_patches, embed_dim]`
+/// 输出形状：`[batch, num_patches, embed_dim]`
 #[derive(Module, Debug)]
 pub struct VitEncoder<B: Backend> {
-    /// Patch embedding: image → patch tokens.
+    /// 图块嵌入：图像 → 图块 token。
     patch_embed: PatchEmbedding<B>,
-    /// 2D Rotary Position Encoding.
+    /// 2D 旋转位置编码。
     positional_encoding: RotaryPositionEncoding2D<B>,
-    /// Stack of transformer blocks.
+    /// 堆叠的 Transformer 块。
     blocks: Vec<TransformerBlock<B>>,
-    /// Final layer normalization.
+    /// 最终层归一化。
     norm: LayerNorm<B>,
-    /// Output embedding dimension.
+    /// 输出嵌入维度。
     embed_dim: usize,
 }
 
 impl<B: Backend> VitEncoder<B> {
     fn positioned_patch_tokens(&self, images: &Tensor<B, 4>) -> Tensor<B, 3> {
-        // 1. Patch embedding
+        // 1. 图块嵌入
         let x = self.patch_embed.forward(images.clone());
 
-        // 2. Apply RoPE before any masking so absolute token positions remain correct.
+        // 2. 在任何掩码之前应用 RoPE，以保证 token 的绝对位置正确。
         self.positional_encoding.forward(x)
     }
 
     fn encode_positioned_tokens(&self, mut x: Tensor<B, 3>) -> Representation<B> {
-        // Transformer blocks
+        // Transformer 块
         for block in &self.blocks {
             x = block.forward(x);
         }
 
-        // Layer norm
+        // 层归一化
         x = self.norm.forward(x);
 
         Representation::new(x)
     }
 
-    /// Forward pass: image → representation.
+    /// 前向传播：图像 → 表示。
     ///
-    /// # Arguments
-    /// * `images` - Input images. Shape: `[batch, channels, height, width]`
+    /// # 参数
+    /// * `images` - 输入图像。形状：`[batch, channels, height, width]`
     ///
-    /// # Returns
-    /// Patch-level representations. Shape: `[batch, num_patches, embed_dim]`
+    /// # 返回
+    /// 图块级表示。形状：`[batch, num_patches, embed_dim]`
     pub fn forward(&self, images: &Tensor<B, 4>) -> Representation<B> {
         let x = self.positioned_patch_tokens(images);
         self.encode_positioned_tokens(x)
     }
 
-    /// Encode only the visible patch tokens for strict JEPA context encoding.
+    /// 仅为严格的 JEPA 上下文编码编码可见图块 token。
     ///
-    /// The image is patchified and position-encoded using the full grid so the
-    /// surviving tokens retain their real flattened positions, then masked
-    /// tokens are removed before self-attention runs.
+    /// 图像使用完整网格进行图块化和位置编码，因此保留下来的 token 仍保留
+    /// 其真实的展平位置，随后在自注意力运行前移除被掩码的 token。
     pub fn forward_visible_tokens(
         &self,
         images: &Tensor<B, 4>,
@@ -325,10 +324,10 @@ impl<B: Backend> VitEncoder<B> {
         self.encode_positioned_tokens(x)
     }
 
-    /// Load a ViT encoder from a map of burn-style parameter names to tensor data.
+    /// 从 burn 风格参数名到张量数据的映射加载 ViT 编码器。
     ///
-    /// Expected parameter names match the burn module record layout, for example
-    /// `patch_embed.projection.weight` and `blocks.0.attn.out_proj.bias`.
+    /// 期望的参数名与 burn 模块记录布局一致，例如
+    /// `patch_embed.projection.weight` 与 `blocks.0.attn.out_proj.bias`。
     pub fn load_named_tensors(
         self,
         tensors: &HashMap<String, TensorData>,
@@ -371,11 +370,10 @@ impl<B: Backend> VitEncoder<B> {
         Ok(self.load_record(record))
     }
 
-    /// Update this encoder toward an online encoder using EMA.
+    /// 使用 EMA 将本编码器朝在线编码器更新。
     ///
-    /// The returned encoder preserves the gradient setting of the target
-    /// encoder parameters while detaching the blended tensors from any active
-    /// autodiff graph.
+    /// 返回的编码器保留目标编码器参数的梯度设置，同时将混合后的张量与
+    /// 任何活跃的自动微分图分离。
     pub fn ema_update_from(self, online: &Self, ema: &Ema, step: usize) -> Self {
         let mut target_record = self.clone().into_record();
         let online_record = online.clone().into_record();
@@ -528,9 +526,9 @@ fn ema_update_optional_param<B: Backend, const D: usize>(
     ema_update_param(target, online, ema, step);
 }
 
-// --- Transformer components ---
+// --- Transformer 组件 ---
 
-/// Configuration for a transformer block.
+/// Transformer 块的配置。
 #[derive(Debug, Clone)]
 struct TransformerBlockConfig {
     embed_dim: usize,
@@ -557,7 +555,7 @@ impl TransformerBlockConfig {
     }
 }
 
-/// Pre-norm transformer block.
+/// 预归一化（pre-norm）Transformer 块。
 ///
 /// ```text
 /// x = x + Attention(LayerNorm(x))
@@ -573,13 +571,13 @@ struct TransformerBlock<B: Backend> {
 
 impl<B: Backend> TransformerBlock<B> {
     fn forward(&self, x: Tensor<B, 3>) -> Tensor<B, 3> {
-        // Pre-norm attention with residual
+        // 带残差连接的预归一化注意力
         let residual = x.clone();
         let x_norm = self.norm1.forward(x);
         let attn_out = self.attn.forward(x_norm);
         let x = residual + attn_out;
 
-        // Pre-norm MLP with residual
+        // 带残差连接的预归一化 MLP
         let residual = x.clone();
         let x_norm = self.norm2.forward(x);
         let mlp_out = self.mlp.forward(x_norm);
@@ -587,7 +585,7 @@ impl<B: Backend> TransformerBlock<B> {
     }
 }
 
-// --- Multi-Head Self-Attention ---
+// --- 多头自注意力 ---
 
 #[derive(Debug, Clone)]
 struct MultiHeadSelfAttentionConfig {
@@ -607,20 +605,20 @@ impl MultiHeadSelfAttentionConfig {
     }
 }
 
-/// Multi-head self-attention (Vaswani et al., 2017).
+/// 多头自注意力（Vaswani et al., 2017）。
 ///
 /// ```text
 /// Attention(Q, K, V) = softmax(Q · Kᵀ / √d_k) · V
 /// ```
 #[derive(Module, Debug)]
 struct MultiHeadSelfAttention<B: Backend> {
-    /// Combined QKV projection.
+    /// 合并的 QKV 投影。
     qkv: Linear<B>,
-    /// Output projection.
+    /// 输出投影。
     out_proj: Linear<B>,
-    /// Number of attention heads.
+    /// 注意力头数。
     num_heads: usize,
-    /// Dimension per head.
+    /// 每个头的维度。
     head_dim: usize,
 }
 
@@ -629,17 +627,17 @@ impl<B: Backend> MultiHeadSelfAttention<B> {
         let [batch, seq_len, _embed_dim] = x.dims();
         let embed_dim = self.num_heads * self.head_dim;
 
-        // Combined QKV: [batch, seq_len, 3 * embed_dim]
+        // 合并 QKV：[batch, seq_len, 3 * embed_dim]
         let qkv = self.qkv.forward(x);
 
-        // Split into Q, K, V
+        // 拆分为 Q、K、V
         let q = qkv.clone().slice([0..batch, 0..seq_len, 0..embed_dim]);
         let k = qkv
             .clone()
             .slice([0..batch, 0..seq_len, embed_dim..2 * embed_dim]);
         let v = qkv.slice([0..batch, 0..seq_len, 2 * embed_dim..3 * embed_dim]);
 
-        // Reshape to multi-head: [batch, seq_len, num_heads, head_dim] → [batch, num_heads, seq_len, head_dim]
+        // 重塑为多头形式：[batch, seq_len, num_heads, head_dim] → [batch, num_heads, seq_len, head_dim]
         let q = q
             .reshape([batch, seq_len, self.num_heads, self.head_dim])
             .swap_dims(1, 2);
@@ -650,15 +648,15 @@ impl<B: Backend> MultiHeadSelfAttention<B> {
             .reshape([batch, seq_len, self.num_heads, self.head_dim])
             .swap_dims(1, 2);
 
-        // Scaled dot-product attention
+        // 缩放点积注意力
         let scale = (self.head_dim as f64).sqrt();
         let attn_weights = q.matmul(k.transpose()) / scale; // [batch, heads, seq, seq]
         let attn_weights = burn::tensor::activation::softmax(attn_weights, 3);
 
-        // Apply attention to values
+        // 对 value 应用注意力
         let out = attn_weights.matmul(v); // [batch, heads, seq, head_dim]
 
-        // Reshape back: [batch, seq_len, embed_dim]
+        // 重塑回：[batch, seq_len, embed_dim]
         let out = out.swap_dims(1, 2).reshape([batch, seq_len, embed_dim]);
 
         self.out_proj.forward(out)
@@ -682,7 +680,7 @@ impl MlpConfig {
     }
 }
 
-/// Two-layer feed-forward network with GELU activation.
+/// 带 GELU 激活的两层前馈网络。
 ///
 /// ```text
 /// MLP(x) = W₂ · GELU(W₁ · x + b₁) + b₂
@@ -721,7 +719,7 @@ mod tests {
         let images: Tensor<TestBackend, 4> = Tensor::zeros([2, 1, 8, 8], &device());
         let repr = encoder.forward(&images);
 
-        // 8/2 = 4 patches per side, 4*4 = 16 patches total
+        // 8/2 = 4，每边 4 个图块，共 4*4 = 16 个图块
         assert_eq!(repr.batch_size(), 2);
         assert_eq!(repr.seq_len(), 16);
         assert_eq!(repr.embed_dim(), 32);
@@ -764,7 +762,7 @@ mod tests {
 
     #[test]
     fn test_transformer_block_residual() {
-        // Verify the transformer block preserves the residual connection
+        // 验证 Transformer 块保留了残差连接
         let block = TransformerBlockConfig {
             embed_dim: 16,
             num_heads: 2,
@@ -957,8 +955,8 @@ mod tests {
     use proptest::prelude::*;
 
     proptest! {
-        /// Property: ViT encoder output is always finite (no NaN/Inf) for
-        /// small normally-distributed inputs.
+        /// 属性：对于较小的正态分布输入，ViT 编码器输出始终有限
+        /// （无 NaN/Inf）。
         #[test]
         fn prop_vit_output_is_finite(batch in 1usize..3) {
             let config = VitConfig::tiny_test();
@@ -971,18 +969,18 @@ mod tests {
             );
             let repr = encoder.forward(&images);
 
-            // Check shape
+            // 检查形状
             prop_assert_eq!(repr.batch_size(), batch);
             prop_assert_eq!(repr.seq_len(), 16);
             prop_assert_eq!(repr.embed_dim(), 32);
 
-            // Check finiteness: sum of abs should be finite and non-NaN
+            // 检查有限性：绝对值之和应为有限值且非 NaN
             let total: f32 = repr.embeddings.abs().sum().into_scalar().elem();
             prop_assert!(total.is_finite(), "ViT output should be finite, got {}", total);
         }
 
-        /// Property: ViT encoder is deterministic — same input always produces
-        /// the same output.
+        /// 属性：ViT 编码器是确定性的——相同输入始终产生
+        /// 相同输出。
         #[test]
         fn prop_vit_is_deterministic(batch in 1usize..3) {
             let config = VitConfig::tiny_test();
@@ -1000,14 +998,14 @@ mod tests {
             prop_assert!(diff < 1e-6, "ViT should be deterministic, diff={}", diff);
         }
 
-        /// Property: transformer block preserves tensor dimensions for any
-        /// valid (embed_dim, num_heads) combination where embed_dim % num_heads == 0.
+        /// 属性：对于任意满足 embed_dim % num_heads == 0 的有效
+        /// (embed_dim, num_heads) 组合，Transformer 块保持张量维度不变。
         #[test]
         fn prop_transformer_block_preserves_shape(
             seq_len in 2usize..8,
             num_heads in proptest::sample::select(vec![2usize, 4]),
         ) {
-            let embed_dim = 16; // divisible by 2 and 4
+            let embed_dim = 16; // 可被 2 和 4 整除
             let block = TransformerBlockConfig {
                 embed_dim,
                 num_heads,

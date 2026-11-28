@@ -1,20 +1,18 @@
-//! Configuration types for JEPA architecture.
+//! JEPA 架构的配置类型。
 //!
-//! [`JepaConfig`] captures the hyperparameters that define the shape and
-//! size of the encoder, predictor, and training components. Four standard
-//! ViT presets are included (Base/16, Large/16, Huge/14, giant/14), and
-//! a validated [`JepaConfigBuilder`] supports ergonomic customization.
+//! [`JepaConfig`] 记录了定义编码器、预测器与训练组件形状和规模的超参数。
+//! 内置四种标准 ViT 预设（Base/16、Large/16、Huge/14、giant/14），并
+//! 提供经过校验的 [`JepaConfigBuilder`] 以支持便捷定制。
 //!
-//! All configs are `serde`-serializable for checkpoint reproducibility.
+//! 所有配置均可 `serde` 序列化，以保证检查点可复现。
 
 use serde::{Deserialize, Serialize};
 
-/// Configuration for JEPA architecture dimensions.
+/// JEPA 架构维度的配置。
 ///
-/// Specifies the hyperparameters that define the shape and size of
-/// encoder, predictor, and training components.
+/// 指定定义编码器、预测器与训练组件形状和规模的超参数。
 ///
-/// # Example
+/// # 示例
 /// ```
 /// use jepa_core::config::JepaConfig;
 ///
@@ -32,25 +30,25 @@ use serde::{Deserialize, Serialize};
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JepaConfig {
-    /// Embedding dimension of the encoder output.
+    /// 编码器输出的嵌入维度。
     pub embed_dim: usize,
-    /// Embedding dimension of the predictor (can be smaller than encoder).
+    /// 预测器的嵌入维度（可小于编码器）。
     pub predictor_embed_dim: usize,
-    /// Number of transformer layers in the encoder.
+    /// 编码器中的 Transformer 层数。
     pub num_encoder_layers: usize,
-    /// Number of transformer layers in the predictor.
+    /// 预测器中的 Transformer 层数。
     pub num_predictor_layers: usize,
-    /// Number of attention heads (must divide embed_dim evenly).
+    /// 注意力头数（必须能整除 embed_dim）。
     pub num_heads: usize,
-    /// Patch size for images `(height, width)`.
+    /// 图像的图块（patch）大小 `(height, width)`。
     pub patch_size: (usize, usize),
-    /// Tubelet size for video `(temporal, height, width)`.
+    /// 视频的 tubelet 大小 `(temporal, height, width)`。
     pub tubelet_size: (usize, usize, usize),
-    /// EMA momentum for target encoder updates. Range: `[0.0, 1.0]`.
+    /// 目标编码器更新所用的 EMA 动量。范围：`[0.0, 1.0]`。
     pub ema_momentum: f64,
 }
 
-/// Errors from config validation.
+/// 配置校验产生的错误。
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("embed_dim must be positive, got {0}")]
@@ -74,7 +72,7 @@ pub enum ConfigError {
 }
 
 impl JepaConfig {
-    /// Validate all configuration parameters.
+    /// 校验所有配置参数。
     pub fn validate(&self) -> Result<(), ConfigError> {
         if self.embed_dim == 0 {
             return Err(ConfigError::ZeroEmbedDim(self.embed_dim));
@@ -116,16 +114,16 @@ impl JepaConfig {
         Ok(())
     }
 
-    /// Head dimension: `embed_dim / num_heads`.
+    /// 头维度：`embed_dim / num_heads`。
     pub fn head_dim(&self) -> usize {
         self.embed_dim / self.num_heads
     }
 }
 
 impl JepaConfig {
-    /// ViT-Base/16 preset: 12 layers, 768-d, 12 heads, patch 16x16.
+    /// ViT-Base/16 预设：12 层、768 维、12 头、图块 16x16。
     ///
-    /// Standard ViT-B configuration used in many JEPA experiments.
+    /// 许多 JEPA 实验采用的标准 ViT-B 配置。
     pub fn vit_base_16() -> Self {
         Self {
             embed_dim: 768,
@@ -139,9 +137,9 @@ impl JepaConfig {
         }
     }
 
-    /// ViT-Large/16 preset: 24 layers, 1024-d, 16 heads, patch 16x16.
+    /// ViT-Large/16 预设：24 层、1024 维、16 头、图块 16x16。
     ///
-    /// Used by V-JEPA ViT-L/16 checkpoints.
+    /// 用于 V-JEPA ViT-L/16 检查点。
     pub fn vit_large_16() -> Self {
         Self {
             embed_dim: 1024,
@@ -155,9 +153,9 @@ impl JepaConfig {
         }
     }
 
-    /// ViT-Huge/14 preset: 32 layers, 1280-d, 16 heads, patch 14x14.
+    /// ViT-Huge/14 预设：32 层、1280 维、16 头、图块 14x14。
     ///
-    /// Used by I-JEPA ViT-H/14 checkpoints.
+    /// 用于 I-JEPA ViT-H/14 检查点。
     pub fn vit_huge_14() -> Self {
         Self {
             embed_dim: 1280,
@@ -171,9 +169,9 @@ impl JepaConfig {
         }
     }
 
-    /// ViT-giant/14 preset: 40 layers, 1408-d, 16 heads, patch 14x14.
+    /// ViT-giant/14 预设：40 层、1408 维、16 头、图块 14x14。
     ///
-    /// Used by V-JEPA 2 ViT-g checkpoints.
+    /// 用于 V-JEPA 2 ViT-g 检查点。
     pub fn vit_giant_14() -> Self {
         Self {
             embed_dim: 1408,
@@ -188,9 +186,9 @@ impl JepaConfig {
     }
 }
 
-/// Builder for [`JepaConfig`] with chainable setters.
+/// 用于 [`JepaConfig`] 的构建器，提供可链式调用的设置方法。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_core::config::JepaConfigBuilder;
@@ -210,69 +208,69 @@ pub struct JepaConfigBuilder {
 }
 
 impl JepaConfigBuilder {
-    /// Create a new builder starting from the default config.
+    /// 基于默认配置创建新的构建器。
     pub fn new() -> Self {
         Self {
             config: JepaConfig::default(),
         }
     }
 
-    /// Create a builder starting from a named preset.
+    /// 基于命名预设创建构建器。
     pub fn from_preset(config: JepaConfig) -> Self {
         Self { config }
     }
 
-    /// Set the encoder embedding dimension.
+    /// 设置编码器的嵌入维度。
     pub fn embed_dim(mut self, dim: usize) -> Self {
         self.config.embed_dim = dim;
         self
     }
 
-    /// Set the predictor embedding dimension.
+    /// 设置预测器的嵌入维度。
     pub fn predictor_embed_dim(mut self, dim: usize) -> Self {
         self.config.predictor_embed_dim = dim;
         self
     }
 
-    /// Set the number of encoder transformer layers.
+    /// 设置编码器的 Transformer 层数。
     pub fn num_encoder_layers(mut self, n: usize) -> Self {
         self.config.num_encoder_layers = n;
         self
     }
 
-    /// Set the number of predictor transformer layers.
+    /// 设置预测器的 Transformer 层数。
     pub fn num_predictor_layers(mut self, n: usize) -> Self {
         self.config.num_predictor_layers = n;
         self
     }
 
-    /// Set the number of attention heads.
+    /// 设置注意力头数。
     pub fn num_heads(mut self, n: usize) -> Self {
         self.config.num_heads = n;
         self
     }
 
-    /// Set the image patch size `(height, width)`.
+    /// 设置图像的图块大小 `(height, width)`。
     pub fn patch_size(mut self, h: usize, w: usize) -> Self {
         self.config.patch_size = (h, w);
         self
     }
 
-    /// Set the video tubelet size `(temporal, height, width)`.
+    /// 设置视频的 tubelet 大小 `(temporal, height, width)`。
     pub fn tubelet_size(mut self, t: usize, h: usize, w: usize) -> Self {
         self.config.tubelet_size = (t, h, w);
         self
     }
 
-    /// Set the EMA momentum.
+    /// 设置 EMA 动量。
     pub fn ema_momentum(mut self, m: f64) -> Self {
         self.config.ema_momentum = m;
         self
     }
 
-    /// Build and validate the config.
+    /// 构建并校验配置。
     ///
-    /// Returns `Err(ConfigError)` if validation fails.
+    /// 若校验失败则返回 `Err(ConfigError)`。
     pub fn build(self) -> Result<JepaConfig, ConfigError> {
         self.config.validate()?;
         Ok(self.config)
@@ -385,7 +383,7 @@ mod tests {
         assert_eq!(deserialized.num_heads, config.num_heads);
     }
 
-    // --- Preset tests ---
+    // --- 预设测试 ---
 
     #[test]
     fn test_vit_base_16_is_valid() {
@@ -422,7 +420,7 @@ mod tests {
         assert_eq!(config.num_encoder_layers, 40);
     }
 
-    // --- Builder tests ---
+    // --- 构建器测试 ---
 
     #[test]
     fn test_builder_default_is_valid() {
@@ -454,7 +452,7 @@ mod tests {
     #[test]
     fn test_builder_validates_on_build() {
         let result = JepaConfigBuilder::new()
-            .embed_dim(255) // not divisible by 8 heads
+            .embed_dim(255) // 不能被 8 个头整除
             .build();
         assert!(result.is_err());
     }

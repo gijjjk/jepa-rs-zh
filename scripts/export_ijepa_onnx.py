@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
-"""Export a pretrained I-JEPA encoder to ONNX format for use with jepa-rs.
+"""将预训练的 I-JEPA 编码器导出为 ONNX 格式，以供 jepa-rs 使用。
 
-This script downloads the official Facebook Research I-JEPA checkpoint,
-extracts the encoder weights, and exports them as an ONNX model that
-can be loaded by jepa-rs's ONNX runtime.
+本脚本下载 Facebook Research 官方的 I-JEPA 检查点，
+提取编码器权重，并将其导出为可由 jepa-rs 的 ONNX 运行时加载的 ONNX 模型。
 
-Requirements:
+依赖：
     pip install torch torchvision timm onnx onnxruntime
 
-Usage:
-    # Export ViT-H/14 (default)
+用法：
+    # 导出 ViT-H/14（默认）
     python scripts/export_ijepa_onnx.py
 
-    # Export ViT-H/16-448
+    # 导出 ViT-H/16-448
     python scripts/export_ijepa_onnx.py --model vit_h16_448
 
-    # Export from local checkpoint
+    # 从本地检查点导出
     python scripts/export_ijepa_onnx.py --checkpoint path/to/checkpoint.pth
 
-    # Verify ONNX output
+    # 验证 ONNX 输出
     python scripts/export_ijepa_onnx.py --verify
 """
 
@@ -29,7 +28,7 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 
-# Model configurations matching jepa-rs registry
+# 与 jepa-rs 注册表匹配的模型配置
 MODEL_CONFIGS = {
     "vit_h14": {
         "image_size": 224,
@@ -65,7 +64,7 @@ MODEL_CONFIGS = {
 
 
 class PatchEmbed(nn.Module):
-    """Image to patch embedding (matches Facebook ijepa implementation)."""
+    """图像到图块（patch）嵌入（与 Facebook ijepa 实现一致）。"""
 
     def __init__(self, image_size=224, patch_size=14, in_channels=3, embed_dim=1280):
         super().__init__()
@@ -80,7 +79,7 @@ class PatchEmbed(nn.Module):
 
 
 class Attention(nn.Module):
-    """Multi-head self-attention (matches Facebook ijepa implementation)."""
+    """多头自注意力（与 Facebook ijepa 实现一致）。"""
 
     def __init__(self, embed_dim, num_heads):
         super().__init__()
@@ -102,7 +101,7 @@ class Attention(nn.Module):
 
 
 class MLP(nn.Module):
-    """Two-layer MLP with GELU (matches Facebook ijepa implementation)."""
+    """带 GELU 的两层 MLP（与 Facebook ijepa 实现一致）。"""
 
     def __init__(self, in_dim, hidden_dim):
         super().__init__()
@@ -117,7 +116,7 @@ class MLP(nn.Module):
 
 
 class Block(nn.Module):
-    """Pre-norm transformer block (matches Facebook ijepa implementation)."""
+    """前置归一化的 Transformer 块（与 Facebook ijepa 实现一致）。"""
 
     def __init__(self, embed_dim, num_heads, mlp_ratio=4.0):
         super().__init__()
@@ -133,11 +132,10 @@ class Block(nn.Module):
 
 
 class IJepaEncoder(nn.Module):
-    """I-JEPA ViT encoder (matches Facebook ijepa implementation).
+    """I-JEPA ViT 编码器（与 Facebook ijepa 实现一致）。
 
-    This is a faithful reproduction of the encoder architecture from
-    github.com/facebookresearch/ijepa, structured to match the checkpoint
-    key names exactly so that pretrained weights load without remapping.
+    这是对 github.com/facebookresearch/ijepa 中编码器架构的忠实复现，
+    其结构精确匹配检查点的键名，使预训练权重无需重映射即可加载。
     """
 
     def __init__(self, image_size=224, patch_size=14, in_channels=3,
@@ -146,8 +144,8 @@ class IJepaEncoder(nn.Module):
         self.patch_embed = PatchEmbed(image_size, patch_size, in_channels, embed_dim)
         num_patches = self.patch_embed.num_patches
 
-        # Learnable position embedding (the original I-JEPA uses fixed sin-cos,
-        # but the checkpoint contains the final values as a buffer)
+        # 可学习位置嵌入（原始 I-JEPA 使用固定的 sin-cos，
+        # 但检查点以缓冲区形式包含最终值）
         self.pos_embed = nn.Parameter(torch.zeros(1, num_patches, embed_dim), requires_grad=False)
 
         self.blocks = nn.ModuleList([
@@ -157,13 +155,13 @@ class IJepaEncoder(nn.Module):
         self.norm = nn.LayerNorm(embed_dim)
 
     def forward(self, x):
-        """Encode images to patch-level representations.
+        """将图像编码为图块级表示。
 
-        Args:
-            x: Input images [B, 3, H, W]
+        参数：
+            x: 输入图像 [B, 3, H, W]
 
-        Returns:
-            Patch representations [B, num_patches, embed_dim]
+        返回：
+            图块表示 [B, num_patches, embed_dim]
         """
         x = self.patch_embed(x)
         x = x + self.pos_embed
@@ -174,7 +172,7 @@ class IJepaEncoder(nn.Module):
 
 
 def load_ijepa_checkpoint(checkpoint_path, config):
-    """Load an I-JEPA checkpoint into the encoder model."""
+    """将 I-JEPA 检查点加载到编码器模型中。"""
     model = IJepaEncoder(
         image_size=config["image_size"],
         patch_size=config["patch_size"],
@@ -186,7 +184,7 @@ def load_ijepa_checkpoint(checkpoint_path, config):
 
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
 
-    # Facebook checkpoints wrap state_dict under 'encoder' or 'target_encoder'
+    # Facebook 检查点将 state_dict 包装在 'encoder' 或 'target_encoder' 下
     if "encoder" in checkpoint:
         state_dict = checkpoint["encoder"]
     elif "target_encoder" in checkpoint:
@@ -196,7 +194,7 @@ def load_ijepa_checkpoint(checkpoint_path, config):
     else:
         state_dict = checkpoint
 
-    # Strip common prefixes
+    # 去除常见前缀
     cleaned = {}
     for k, v in state_dict.items():
         key = k
@@ -205,7 +203,7 @@ def load_ijepa_checkpoint(checkpoint_path, config):
                 key = key[len(prefix):]
         cleaned[key] = v
 
-    # Load with strict=False to handle extra keys (e.g., predictor weights)
+    # 以 strict=False 加载，以处理额外键（例如预测器权重）
     missing, unexpected = model.load_state_dict(cleaned, strict=False)
     if missing:
         print(f"  Missing keys (expected if loading encoder only): {missing[:5]}...")
@@ -216,7 +214,7 @@ def load_ijepa_checkpoint(checkpoint_path, config):
 
 
 def export_to_onnx(model, config, output_path, opset_version=17):
-    """Export the encoder to ONNX format."""
+    """将编码器导出为 ONNX 格式。"""
     model.eval()
 
     image_size = config["image_size"]
@@ -226,7 +224,7 @@ def export_to_onnx(model, config, output_path, opset_version=17):
     print(f"  Input shape: [1, 3, {image_size}, {image_size}]")
     print(f"  Expected output shape: [1, {num_patches}, {config['embed_dim']}]")
 
-    # Test forward pass
+    # 测试前向传播
     with torch.no_grad():
         output = model(dummy_input)
         print(f"  Actual output shape: {list(output.shape)}")
@@ -238,29 +236,29 @@ def export_to_onnx(model, config, output_path, opset_version=17):
         opset_version=opset_version,
         input_names=["pixel_values"],
         output_names=["last_hidden_state"],
-        dynamic_axes=None,  # Fixed shapes for maximum compatibility
+        dynamic_axes=None,  # 固定形状以获得最大兼容性
     )
     print(f"  Exported to: {output_path}")
 
-    # Report file size
+    # 报告文件大小
     size_mb = Path(output_path).stat().st_size / (1024 * 1024)
     print(f"  File size: {size_mb:.1f} MB")
 
 
 def verify_onnx(onnx_path, config):
-    """Verify the exported ONNX model produces correct outputs."""
+    """验证导出的 ONNX 模型产生正确的输出。"""
     import onnx
     import onnxruntime as ort
     import numpy as np
 
     print(f"\nVerifying {onnx_path}...")
 
-    # Check model validity
+    # 检查模型有效性
     model = onnx.load(str(onnx_path))
     onnx.checker.check_model(model)
     print("  ONNX model check passed")
 
-    # Run inference
+    # 运行推理
     session = ort.InferenceSession(str(onnx_path))
     image_size = config["image_size"]
     dummy_input = np.random.randn(1, 3, image_size, image_size).astype(np.float32)
@@ -279,7 +277,7 @@ def verify_onnx(onnx_path, config):
 
 
 def create_tiny_test_model(output_path):
-    """Create a tiny ONNX model for testing (no pretrained weights needed)."""
+    """创建一个用于测试的微型 ONNX 模型（无需预训练权重）。"""
     model = IJepaEncoder(
         image_size=32,
         patch_size=4,
@@ -358,7 +356,7 @@ def main():
     if args.checkpoint:
         checkpoint_path = args.checkpoint
     else:
-        # Download checkpoint
+        # 下载检查点
         checkpoint_path = f"/tmp/ijepa_{args.model}.pth.tar"
         if not Path(checkpoint_path).exists():
             print(f"  Downloading from {config['url']}...")

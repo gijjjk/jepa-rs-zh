@@ -1,38 +1,36 @@
-//! Exponential Moving Average (EMA) for target encoder updates.
+//! 用于目标编码器更新的指数移动平均（EMA）。
 //!
-//! In JEPA the target encoder is **not** trained by gradient descent.
-//! Instead, its weights ξ track the context encoder's weights θ via EMA:
+//! 在 JEPA 中，目标编码器**不**通过梯度下降训练。
+//! 其权重 ξ 改为通过 EMA 跟踪上下文编码器的权重 θ：
 //!
 //! ```text
 //! ξ ← m · ξ + (1 − m) · θ       m ∈ [0, 1]
 //! ```
 //!
-//! Typical momentum values are 0.996–0.9999. This asymmetry is a key
-//! ingredient for avoiding representational collapse: the slowly-changing
-//! target provides a stable prediction objective.
+//! 典型的动量取值为 0.996–0.9999。这种非对称性是避免表示坍缩的关键要素：
+//! 变化缓慢的目标提供了稳定的预测目标。
 //!
-//! Two momentum modes are supported:
+//! 支持两种动量模式：
 //!
-//! - **Constant** — `m` is fixed throughout training.
-//! - **Cosine schedule** — `m` ramps from `m₀` to 1.0 via a cosine curve,
-//!   making the target progressively more stable as training converges.
+//! - **常量** —— `m` 在训练全程固定。
+//! - **余弦调度** —— `m` 沿余弦曲线从 `m₀` 升至 1.0，
+//!   使目标随训练收敛而逐步变得稳定。
 //!
-//! Reference: Grill et al. (2020), BYOL; Assran et al. (2023), I-JEPA §3.3.
+//! 参考：Grill 等（2020），BYOL；Assran 等（2023），I-JEPA §3.3。
 
 use burn::tensor::backend::Backend;
 use burn::tensor::Tensor;
 
-/// Exponential Moving Average weight updater.
+/// 指数移动平均权重更新器。
 ///
-/// Updates target parameters toward online (context) parameters:
+/// 将目标参数向在线（上下文）参数更新：
 /// ```text
 /// target = momentum * target + (1 - momentum) * online
 /// ```
 ///
-/// Higher momentum means the target changes more slowly,
-/// providing a more stable prediction target.
+/// 动量越高，目标变化越慢，从而提供更稳定的预测目标。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_core::ema::Ema;
@@ -55,14 +53,14 @@ use burn::tensor::Tensor;
 /// ```
 #[derive(Debug, Clone)]
 pub struct Ema {
-    /// Base momentum parameter. Typical values: 0.996 to 0.9999.
+    /// 基础动量参数。典型取值：0.996 至 0.9999。
     pub momentum: f64,
-    /// Optional momentum schedule that increases momentum during training.
+    /// 可选的动量调度，在训练过程中提高动量。
     pub schedule: Option<MomentumSchedule>,
 }
 
 impl Ema {
-    /// Create a new EMA with constant momentum and no schedule.
+    /// 创建使用常量动量、不带调度的新 EMA。
     pub fn new(momentum: f64) -> Self {
         Self {
             momentum,
@@ -70,7 +68,7 @@ impl Ema {
         }
     }
 
-    /// Create a new EMA with a cosine momentum schedule.
+    /// 创建使用余弦动量调度的新 EMA。
     pub fn with_cosine_schedule(base_momentum: f64, total_steps: usize) -> Self {
         Self {
             momentum: base_momentum,
@@ -82,7 +80,7 @@ impl Ema {
         }
     }
 
-    /// Get the effective momentum at a given training step.
+    /// 获取给定训练步上的有效动量。
     pub fn get_momentum(&self, step: usize) -> f64 {
         match &self.schedule {
             Some(schedule) => schedule.get_momentum(step),
@@ -90,28 +88,27 @@ impl Ema {
         }
     }
 
-    /// Perform a single EMA step on scalar values (for testing/simple use).
+    /// 对标量值执行单步 EMA（用于测试或简单场景）。
     ///
-    /// Returns `momentum * target + (1 - momentum) * online`.
+    /// 返回 `momentum * target + (1 - momentum) * online`。
     pub fn step(&self, target: f64, online: f64, step: usize) -> f64 {
         let m = self.get_momentum(step);
         m * target + (1.0 - m) * online
     }
 
-    /// Perform an EMA update on a pair of tensors.
+    /// 对一对张量执行 EMA 更新。
     ///
-    /// Computes: `target = momentum * target + (1 - momentum) * online`
+    /// 计算：`target = momentum * target + (1 - momentum) * online`
     ///
-    /// This is the core operation for updating the target encoder's parameters
-    /// from the context encoder's parameters during JEPA training.
+    /// 这是在 JEPA 训练中从上下文编码器参数更新目标编码器参数的核心操作。
     ///
-    /// # Arguments
-    /// * `target` - The target tensor to update (e.g., target encoder weight)
-    /// * `online` - The online tensor (e.g., context encoder weight)
-    /// * `step` - Current training step (used to compute scheduled momentum)
+    /// # 参数
+    /// * `target` - 要更新的目标张量（如目标编码器权重）
+    /// * `online` - 在线张量（如上下文编码器权重）
+    /// * `step` - 当前训练步（用于计算调度动量）
     ///
-    /// # Returns
-    /// The updated target tensor
+    /// # 返回值
+    /// 更新后的目标张量
     pub fn update_tensor<B: Backend, const D: usize>(
         &self,
         target: Tensor<B, D>,
@@ -122,18 +119,18 @@ impl Ema {
         target * m + online.clone() * (1.0 - m)
     }
 
-    /// Perform an EMA update on a list of parameter tensor pairs.
+    /// 对一组参数张量对执行 EMA 更新。
     ///
-    /// Updates each target parameter tensor in place using the EMA formula.
-    /// This is designed for updating all parameters of a target encoder
-    /// from a context encoder in a single call.
+    /// 使用 EMA 公式逐个就地更新目标参数张量。
+    /// 设计用于在一次调用中，依据上下文编码器
+    /// 更新目标编码器的全部参数。
     ///
-    /// # Arguments
-    /// * `pairs` - Iterator of (target, online) tensor pairs
-    /// * `step` - Current training step
+    /// # 参数
+    /// * `pairs` - (target, online) 张量对的迭代器
+    /// * `step` - 当前训练步
     ///
-    /// # Returns
-    /// The updated target tensors
+    /// # 返回值
+    /// 更新后的目标张量
     pub fn update_tensor_pairs<B: Backend, const D: usize>(
         &self,
         pairs: Vec<(Tensor<B, D>, Tensor<B, D>)>,
@@ -147,15 +144,15 @@ impl Ema {
     }
 }
 
-/// Momentum schedule variants.
+/// 动量调度的各种变体。
 #[derive(Debug, Clone)]
 pub enum MomentumSchedule {
-    /// Cosine schedule that increases momentum from base to final over training.
+    /// 在训练过程中将动量从基础值提升至最终值的余弦调度。
     Cosine(CosineMomentumSchedule),
 }
 
 impl MomentumSchedule {
-    /// Get the momentum value at a given training step.
+    /// 获取给定训练步上的动量值。
     pub fn get_momentum(&self, step: usize) -> f64 {
         match self {
             MomentumSchedule::Cosine(s) => s.get_momentum(step),
@@ -163,28 +160,27 @@ impl MomentumSchedule {
     }
 }
 
-/// Cosine momentum schedule (V-JEPA 2 style).
+/// 余弦动量调度（V-JEPA 2 风格）。
 ///
-/// Momentum increases from `base_momentum` to `final_momentum` following
-/// a cosine curve over `total_steps`. This provides a slow start and
-/// smooth transition.
+/// 动量在 `total_steps` 内沿余弦曲线从 `base_momentum` 增至 `final_momentum`。
+/// 这样可实现平缓的起始与平滑的过渡。
 ///
-/// Formula:
+/// 公式：
 /// ```text
 /// m(t) = final - (final - base) * (1 + cos(π * t / T)) / 2
 /// ```
 #[derive(Debug, Clone)]
 pub struct CosineMomentumSchedule {
-    /// Starting momentum (e.g., 0.996).
+    /// 起始动量（如 0.996）。
     pub base_momentum: f64,
-    /// Final momentum (typically 1.0).
+    /// 最终动量（通常为 1.0）。
     pub final_momentum: f64,
-    /// Total number of training steps.
+    /// 训练总步数。
     pub total_steps: usize,
 }
 
 impl CosineMomentumSchedule {
-    /// Get the momentum value at step `t`.
+    /// 获取第 `t` 步的动量值。
     pub fn get_momentum(&self, step: usize) -> f64 {
         if self.total_steps == 0 {
             return self.final_momentum;
@@ -192,7 +188,7 @@ impl CosineMomentumSchedule {
         let t = step.min(self.total_steps - 1) as f64;
         let total = self.total_steps as f64;
         let progress = t / total;
-        // Cosine annealing from base to final
+        // 从基础值到最终值的余弦退火
         self.final_momentum
             - (self.final_momentum - self.base_momentum)
                 * (1.0 + (progress * std::f64::consts::PI).cos())
@@ -284,7 +280,7 @@ mod tests {
             total_steps: 10000,
         };
         let m = schedule.get_momentum(5000);
-        // At midpoint, cosine schedule should be at the average
+        // 在中点处，余弦调度应处于平均值
         assert!(
             m > 0.997 && m < 0.999,
             "expected ~0.998 at midpoint, got {m}"
@@ -318,7 +314,7 @@ mod tests {
         assert!((m_end - 1.0).abs() < 1e-3);
     }
 
-    // --- Tensor-level EMA tests ---
+    // --- 张量级 EMA 测试 ---
 
     #[test]
     fn test_tensor_ema_momentum_1_keeps_target() {
@@ -387,15 +383,15 @@ mod tests {
         let target: Tensor<TestBackend, 1> = Tensor::zeros([4], &device());
         let online: Tensor<TestBackend, 1> = Tensor::ones([4], &device());
 
-        // Early step: low momentum (moves more toward online)
+        // 早期步：低动量（更多地向 online 靠拢）
         let result_early = ema.update_tensor(target.clone(), &online, 0);
         let early: Vec<f32> = result_early.into_data().to_vec().unwrap();
 
-        // Late step: high momentum (moves less toward online)
+        // 后期步：高动量（较少地向 online 靠拢）
         let result_late = ema.update_tensor(target, &online, 99);
         let late: Vec<f32> = result_late.into_data().to_vec().unwrap();
 
-        // Early should be further from 0 (closer to online) than late
+        // 早期结果应比后期更远离 0（更接近 online）
         assert!(
             early[0] > late[0],
             "early step ({}) should move more than late step ({})",
@@ -421,11 +417,11 @@ mod tests {
         let results = ema.update_tensor_pairs(pairs, 0);
         assert_eq!(results.len(), 2);
 
-        // First pair: 0.5 * 0 + 0.5 * 1 = 0.5
+        // 第一对：0.5 * 0 + 0.5 * 1 = 0.5
         let d0: Vec<f32> = results[0].clone().into_data().to_vec().unwrap();
         assert!((d0[0] - 0.5).abs() < 1e-6);
 
-        // Second pair: 0.5 * 1 + 0.5 * 0 = 0.5
+        // 第二对：0.5 * 1 + 0.5 * 0 = 0.5
         let d1: Vec<f32> = results[1].clone().into_data().to_vec().unwrap();
         assert!((d1[0] - 0.5).abs() < 1e-6);
     }
@@ -447,7 +443,7 @@ mod tests {
             final_momentum: 1.0,
             total_steps: 0,
         };
-        // Should return final_momentum without panic
+        // 应返回 final_momentum 而不 panic
         let m = schedule.get_momentum(0);
         assert!((m - 1.0).abs() < 1e-10);
     }
@@ -459,7 +455,7 @@ mod tests {
             final_momentum: 1.0,
             total_steps: 100,
         };
-        // Steps beyond total should be clamped
+        // 超过总步数的步应被截断
         let m = schedule.get_momentum(200);
         assert!(
             (m - 1.0).abs() < 1e-3,
@@ -467,7 +463,7 @@ mod tests {
         );
     }
 
-    // --- Property-based tests ---
+    // --- 属性测试 ---
 
     proptest! {
         #[test]
@@ -483,7 +479,7 @@ mod tests {
                 target = ema.step(target, online, s);
             }
 
-            // After many steps, target should be close to online
+            // 经过多步后，target 应接近 online
             prop_assert!(
                 (target - online).abs() < 0.1,
                 "did not converge: momentum={momentum}, steps={steps}, target={target}"
@@ -499,7 +495,7 @@ mod tests {
             let ema = Ema::new(momentum);
             let result = ema.step(target_val, online_val, 0);
 
-            // Result should be between target and online (convex combination)
+            // 结果应介于 target 与 online 之间（凸组合）
             let lo = target_val.min(online_val);
             let hi = target_val.max(online_val);
             prop_assert!(

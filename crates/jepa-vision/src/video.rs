@@ -1,22 +1,22 @@
-//! V-JEPA video encoder with 3D tubelets and 3D RoPE.
+//! 带 3D tubelet 与 3D RoPE 的 V-JEPA 视频编码器。
 //!
-//! Extends I-JEPA from images to video by replacing 2-D patches with
-//! 3-D **tubelets** and using 3-D Rotary Position Encoding:
+//! 将 I-JEPA 从图像扩展到视频：用 3D **tubelet** 取代 2D 图块，
+//! 并使用 3D 旋转位置编码：
 //!
 //! ```text
 //! [B, C, T, H, W] → TubeletEmbedding → 3D RoPE → N × TransformerBlock → LayerNorm → [B, S, D]
 //! ```
 //!
-//! where `S = (T/t) × (H/h) × (W/w)` for tubelet size `(t, h, w)`.
+//! 其中对于尺寸为 `(t, h, w)` 的 tubelet，`S = (T/t) × (H/h) × (W/w)`。
 //!
-//! [`VJepa`] provides a full V-JEPA pipeline with `forward_step_strict`
-//! for masked training with pre-encoder token filtering.
+//! [`VJepa`] 提供完整的 V-JEPA 流水线，`forward_step_strict`
+//! 用于带编码器前 token 过滤的掩码训练。
 //!
-//! References:
-//! - Bardes et al. (2024), *V-JEPA: Latent Video Prediction for Visual
-//!   Representation Learning*.
-//! - Bardes et al. (2025), *V-JEPA 2: Self-Supervised Video Models Enable
-//!   Understanding, Generation, and Planning*.
+//! 参考文献：
+//! - Bardes et al. (2024)，*V-JEPA: Latent Video Prediction for Visual
+//!   Representation Learning*。
+//! - Bardes et al. (2025)，*V-JEPA 2: Self-Supervised Video Models Enable
+//!   Understanding, Generation, and Planning*。
 
 use burn::nn::{LayerNorm, LayerNormConfig, Linear, LinearConfig};
 use burn::prelude::*;
@@ -27,31 +27,31 @@ use jepa_core::{CollapseRegularizer, Encoder, EnergyFn};
 
 use crate::token_ops::gather_token_sequence;
 
-/// Configuration for a V-JEPA video encoder.
+/// V-JEPA 视频编码器的配置。
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct VitVideoConfig {
-    /// Number of input channels (e.g., 3 for RGB).
+    /// 输入通道数（例如 RGB 为 3）。
     pub in_channels: usize,
-    /// Number of input frames.
+    /// 输入帧数。
     pub num_frames: usize,
-    /// Frame height in pixels.
+    /// 帧高度（像素）。
     pub frame_height: usize,
-    /// Frame width in pixels.
+    /// 帧宽度（像素）。
     pub frame_width: usize,
-    /// Tubelet size `(temporal, height, width)`.
+    /// Tubelet 尺寸 `(temporal, height, width)`。
     pub tubelet_size: (usize, usize, usize),
-    /// Embedding dimension.
+    /// 嵌入维度。
     pub embed_dim: usize,
-    /// Number of transformer layers.
+    /// Transformer 层数。
     pub num_layers: usize,
-    /// Number of attention heads.
+    /// 注意力头数。
     pub num_heads: usize,
-    /// MLP hidden dimension (typically 4 * embed_dim).
+    /// MLP 隐藏维度（通常为 4 * embed_dim）。
     pub mlp_dim: usize,
 }
 
 impl VitVideoConfig {
-    /// Grid dimensions `(temporal, height, width)` after tubelet embedding.
+    /// tubelet 嵌入后的网格维度 `(temporal, height, width)`。
     pub fn grid_dims(&self) -> (usize, usize, usize) {
         (
             self.num_frames / self.tubelet_size.0,
@@ -60,13 +60,13 @@ impl VitVideoConfig {
         )
     }
 
-    /// Total number of tubelets.
+    /// tubelet 总数。
     pub fn num_tubelets(&self) -> usize {
         let (gt, gh, gw) = self.grid_dims();
         gt * gh * gw
     }
 
-    /// Create a tiny config for testing.
+    /// 创建用于测试的微型配置。
     pub fn tiny_test() -> Self {
         Self {
             in_channels: 1,
@@ -81,7 +81,7 @@ impl VitVideoConfig {
         }
     }
 
-    /// Initialize a [`VitVideoEncoder`] module.
+    /// 初始化 [`VitVideoEncoder`] 模块。
     pub fn init<B: Backend>(&self, device: &B::Device) -> VitVideoEncoder<B> {
         let tubelet_embed_config = TubeletEmbeddingConfig {
             in_channels: self.in_channels,
@@ -118,36 +118,36 @@ impl VitVideoConfig {
     }
 }
 
-/// Vision Transformer encoder for video.
+/// 用于视频的视觉 Transformer 编码器。
 ///
-/// Maps video clips to tubelet-level representations via:
-/// 1. Tubelet embedding (linear projection of 3D patches)
-/// 2. 3D Rotary Position Encoding (temporal + spatial)
-/// 3. Stack of transformer blocks
-/// 4. Final layer normalization
+/// 通过以下步骤将视频片段映射为 tubelet 级表示：
+/// 1. Tubelet 嵌入（对 3D 图块做线性投影）
+/// 2. 3D 旋转位置编码（时间 + 空间）
+/// 3. 堆叠的 Transformer 块
+/// 4. 最终层归一化
 ///
-/// Output shape: `[batch, num_tubelets, embed_dim]`
+/// 输出形状：`[batch, num_tubelets, embed_dim]`
 #[derive(Module, Debug)]
 pub struct VitVideoEncoder<B: Backend> {
-    /// Tubelet embedding: video → tubelet tokens.
+    /// tubelet 嵌入：视频 → tubelet token。
     tubelet_embed: TubeletEmbedding<B>,
-    /// 3D Rotary Position Encoding for spatiotemporal positions.
+    /// 用于时空位置的 3D 旋转位置编码。
     positional_encoding: RotaryPositionEncoding3D<B>,
-    /// Stack of transformer blocks.
+    /// 堆叠的 Transformer 块。
     blocks: Vec<VideoTransformerBlock<B>>,
-    /// Final layer normalization.
+    /// 最终层归一化。
     norm: LayerNorm<B>,
-    /// Output embedding dimension.
+    /// 输出嵌入维度。
     embed_dim: usize,
 }
 
 impl<B: Backend> VitVideoEncoder<B> {
     fn positioned_tubelet_tokens(&self, video: &Tensor<B, 5>) -> Tensor<B, 3> {
-        // 1. Tubelet embedding
+        // 1. tubelet 嵌入
         let x = self.tubelet_embed.forward(video.clone());
 
-        // 2. Apply 3D RoPE before masking so surviving tubelets keep their
-        // original spatiotemporal coordinates.
+        // 2. 在掩码前应用 3D RoPE，使保留下来的 tubelet 保持
+        // 其原始时空坐标。
         self.positional_encoding.forward(x)
     }
 
@@ -161,19 +161,19 @@ impl<B: Backend> VitVideoEncoder<B> {
         Representation::new(x)
     }
 
-    /// Forward pass: video → representation.
+    /// 前向传播：视频 → 表示。
     ///
-    /// # Arguments
-    /// * `video` - Input video. Shape: `[batch, channels, frames, height, width]`
+    /// # 参数
+    /// * `video` - 输入视频。形状：`[batch, channels, frames, height, width]`
     ///
-    /// # Returns
-    /// Tubelet-level representations. Shape: `[batch, num_tubelets, embed_dim]`
+    /// # 返回
+    /// Tubelet 级表示。形状：`[batch, num_tubelets, embed_dim]`
     pub fn forward(&self, video: &Tensor<B, 5>) -> Representation<B> {
         let x = self.positioned_tubelet_tokens(video);
         self.encode_positioned_tokens(x)
     }
 
-    /// Encode only the visible tubelets for strict JEPA context encoding.
+    /// 仅为严格的 JEPA 上下文编码编码可见 tubelet。
     pub fn forward_visible_tokens(
         &self,
         video: &Tensor<B, 5>,
@@ -197,9 +197,9 @@ impl<B: Backend> Encoder<B> for VitVideoEncoder<B> {
     }
 }
 
-// --- Tubelet Embedding ---
+// --- Tubelet 嵌入 ---
 
-/// Configuration for tubelet embedding.
+/// tubelet 嵌入的配置。
 #[derive(Debug, Clone)]
 struct TubeletEmbeddingConfig {
     in_channels: usize,
@@ -223,13 +223,13 @@ impl TubeletEmbeddingConfig {
     }
 }
 
-/// Tubelet embedding for video.
+/// 用于视频的 tubelet 嵌入。
 ///
-/// Splits a video into non-overlapping 3D tubelets (temporal × height × width)
-/// and projects each through a linear layer.
+/// 将视频切分为互不重叠的 3D tubelet（时间 × 高度 × 宽度），
+/// 并将每个 tubelet 通过线性层投影。
 ///
-/// Input shape: `[batch, channels, frames, height, width]`
-/// Output shape: `[batch, num_tubelets, embed_dim]`
+/// 输入形状：`[batch, channels, frames, height, width]`
+/// 输出形状：`[batch, num_tubelets, embed_dim]`
 #[derive(Module, Debug)]
 struct TubeletEmbedding<B: Backend> {
     projection: Linear<B>,
@@ -240,10 +240,10 @@ struct TubeletEmbedding<B: Backend> {
 }
 
 impl<B: Backend> TubeletEmbedding<B> {
-    /// Convert a video batch to tubelet embeddings.
+    /// 将一批视频转换为 tubelet 嵌入。
     ///
-    /// # Arguments
-    /// * `video` - Input video. Shape: `[batch, channels, frames, height, width]`
+    /// # 参数
+    /// * `video` - 输入视频。形状：`[batch, channels, frames, height, width]`
     fn forward(&self, video: Tensor<B, 5>) -> Tensor<B, 3> {
         let [batch, _channels, frames, height, width] = video.dims();
 
@@ -253,8 +253,8 @@ impl<B: Backend> TubeletEmbedding<B> {
         let num_tubelets = grid_t * grid_h * grid_w;
         let tubelet_dim = self.in_channels * self.tubelet_t * self.tubelet_h * self.tubelet_w;
 
-        // NdArray supports max 6 dims, so we split into two steps:
-        // Step 1: Split temporal axis. [B, C, F, H, W] → [B, C, grid_t, tub_t, H, W]
+        // NdArray 最多支持 6 维，因此分两步处理：
+        // 第 1 步：拆分时间轴。[B, C, F, H, W] → [B, C, grid_t, tub_t, H, W]
         let x = video.reshape([
             batch,
             self.in_channels,
@@ -263,12 +263,12 @@ impl<B: Backend> TubeletEmbedding<B> {
             height,
             width,
         ]);
-        // Permute to [B, grid_t, C, tub_t, H, W] then flatten: [B*grid_t, C*tub_t, H, W]
+        // 置换为 [B, grid_t, C, tub_t, H, W]，然后展平：[B*grid_t, C*tub_t, H, W]
         let x = x.permute([0, 2, 1, 3, 4, 5]);
         let c_t = self.in_channels * self.tubelet_t;
         let x: Tensor<B, 4> = x.reshape([batch * grid_t, c_t, height, width]);
 
-        // Step 2: Split spatial axes. [B*grid_t, C*tub_t, H, W] → [B*gt, C*tt, gh, th, gw, tw]
+        // 第 2 步：拆分空间轴。[B*grid_t, C*tub_t, H, W] → [B*gt, C*tt, gh, th, gw, tw]
         let x = x.reshape([
             batch * grid_t,
             c_t,
@@ -277,37 +277,37 @@ impl<B: Backend> TubeletEmbedding<B> {
             grid_w,
             self.tubelet_w,
         ]);
-        // Permute to [B*gt, gh, gw, C*tt, th, tw]
+        // 置换为 [B*gt, gh, gw, C*tt, th, tw]
         let x = x.permute([0, 2, 4, 1, 3, 5]);
-        // Flatten: [B*gt, gh*gw, C*tt*th*tw] then reshape to [B, gt*gh*gw, tubelet_dim]
+        // 展平：[B*gt, gh*gw, C*tt*th*tw]，然后重塑为 [B, gt*gh*gw, tubelet_dim]
         let spatial_tubelets = grid_h * grid_w;
         let x: Tensor<B, 3> = x.reshape([batch * grid_t, spatial_tubelets, tubelet_dim]);
         let x = x.reshape([batch, num_tubelets, tubelet_dim]);
 
-        // Project: [B, num_tubelets, embed_dim]
+        // 投影：[B, num_tubelets, embed_dim]
         self.projection.forward(x)
     }
 }
 
-// --- 3D Rotary Position Encoding ---
+// --- 3D 旋转位置编码 ---
 
-/// Configuration for 3D Rotary Position Encoding.
+/// 3D 旋转位置编码的配置。
 #[derive(Debug, Clone)]
 pub struct RotaryPositionEncoding3DConfig {
-    /// Embedding dimension (must be divisible by 2).
+    /// 嵌入维度（须能被 2 整除）。
     pub embed_dim: usize,
-    /// Maximum temporal grid size.
+    /// 最大时间网格尺寸。
     pub max_t: usize,
-    /// Maximum spatial grid height.
+    /// 最大空间网格高度。
     pub max_h: usize,
-    /// Maximum spatial grid width.
+    /// 最大空间网格宽度。
     pub max_w: usize,
-    /// Base frequency (default: 10000.0).
+    /// 基准频率（默认：10000.0）。
     pub base_freq: f64,
 }
 
 impl RotaryPositionEncoding3DConfig {
-    /// Create a new config.
+    /// 创建新配置。
     pub fn new(embed_dim: usize, max_t: usize, max_h: usize, max_w: usize) -> Self {
         Self {
             embed_dim,
@@ -318,11 +318,11 @@ impl RotaryPositionEncoding3DConfig {
         }
     }
 
-    /// Initialize the 3D position encoding with precomputed sin/cos tables.
+    /// 初始化 3D 位置编码，并预先计算正弦/余弦表。
     pub fn init<B: Backend>(&self, device: &B::Device) -> RotaryPositionEncoding3D<B> {
         let half_dim = self.embed_dim / 2;
-        // Divide half_dim into 3 parts for temporal, height, width
-        // If not perfectly divisible, temporal and height get one extra each
+        // 将 half_dim 分为 3 部分，分别用于时间、高度、宽度
+        // 若不能整除，则时间与高度各多分 1 维
         let sixth = half_dim / 3;
         let dim_t = sixth + (half_dim % 3).min(1);
         let dim_h = sixth + if half_dim % 3 >= 2 { 1 } else { 0 };
@@ -331,7 +331,7 @@ impl RotaryPositionEncoding3DConfig {
 
         let max_seq = self.max_t * self.max_h * self.max_w;
 
-        // Compute frequency bands for each axis
+        // 为各轴计算频带
         let freqs_t = compute_freqs(dim_t, self.base_freq, half_dim);
         let freqs_h = compute_freqs(dim_h, self.base_freq, half_dim);
         let freqs_w = compute_freqs(dim_w, self.base_freq, half_dim);
@@ -345,7 +345,7 @@ impl RotaryPositionEncoding3DConfig {
                     let pos = t * self.max_h * self.max_w + h * self.max_w + w;
                     let mut offset = 0;
 
-                    // Temporal frequencies
+                    // 时间频率
                     for (i, &freq) in freqs_t.iter().enumerate() {
                         let angle = t as f64 * freq;
                         cos_data[pos * half_dim + offset + i] = angle.cos() as f32;
@@ -353,7 +353,7 @@ impl RotaryPositionEncoding3DConfig {
                     }
                     offset += dim_t;
 
-                    // Height frequencies
+                    // 高度频率
                     for (i, &freq) in freqs_h.iter().enumerate() {
                         let angle = h as f64 * freq;
                         cos_data[pos * half_dim + offset + i] = angle.cos() as f32;
@@ -361,7 +361,7 @@ impl RotaryPositionEncoding3DConfig {
                     }
                     offset += dim_h;
 
-                    // Width frequencies
+                    // 宽度频率
                     for (i, &freq) in freqs_w.iter().enumerate() {
                         let angle = w as f64 * freq;
                         cos_data[pos * half_dim + offset + i] = angle.cos() as f32;
@@ -388,36 +388,35 @@ impl RotaryPositionEncoding3DConfig {
     }
 }
 
-/// Compute frequency bands for one axis of the 3D RoPE.
+/// 计算 3D RoPE 某一轴的频带。
 fn compute_freqs(num_freqs: usize, base_freq: f64, full_half_dim: usize) -> Vec<f64> {
     (0..num_freqs)
         .map(|i| 1.0 / base_freq.powf(2.0 * i as f64 / full_half_dim as f64))
         .collect()
 }
 
-/// 3D Rotary Position Encoding for video.
+/// 用于视频的 3D 旋转位置编码。
 ///
-/// Extends RoPE to three dimensions (temporal, height, width) by splitting
-/// the embedding dimension into three groups and applying separate rotary
-/// frequencies for each spatial/temporal axis.
+/// 通过将嵌入维度拆分为三组，并为每个空间/时间轴应用各自的旋转频率，
+/// 将 RoPE 扩展到三个维度（时间、高度、宽度）。
 #[derive(Module, Debug)]
 pub struct RotaryPositionEncoding3D<B: Backend> {
-    /// Precomputed cosine table. Shape: `[max_seq, half_dim]`
+    /// 预计算的余弦表。形状：`[max_seq, half_dim]`
     cos_table: Tensor<B, 2>,
-    /// Precomputed sine table. Shape: `[max_seq, half_dim]`
+    /// 预计算的正弦表。形状：`[max_seq, half_dim]`
     sin_table: Tensor<B, 2>,
-    /// Full embedding dimension.
+    /// 完整嵌入维度。
     embed_dim: usize,
 }
 
 impl<B: Backend> RotaryPositionEncoding3D<B> {
-    /// Apply 3D rotary encoding to a tensor.
+    /// 对张量应用 3D 旋转编码。
     ///
-    /// # Arguments
-    /// * `x` - Input tensor. Shape: `[batch, seq_len, embed_dim]`
+    /// # 参数
+    /// * `x` - 输入张量。形状：`[batch, seq_len, embed_dim]`
     ///
-    /// # Returns
-    /// Rotated tensor with 3D position information encoded. Same shape as input.
+    /// # 返回
+    /// 编码了 3D 位置信息的旋转后张量，形状与输入相同。
     pub fn forward(&self, x: Tensor<B, 3>) -> Tensor<B, 3> {
         let [batch, seq_len, _dim] = x.dims();
         let half_dim = self.embed_dim / 2;
@@ -440,7 +439,7 @@ impl<B: Backend> RotaryPositionEncoding3D<B> {
     }
 }
 
-// --- Video Transformer Block ---
+// --- 视频 Transformer 块 ---
 
 #[derive(Debug, Clone)]
 struct VideoTransformerBlockConfig {
@@ -469,7 +468,7 @@ impl VideoTransformerBlockConfig {
     }
 }
 
-/// Pre-norm transformer block for video encoder.
+/// 视频编码器的预归一化（pre-norm）Transformer 块。
 #[derive(Module, Debug)]
 struct VideoTransformerBlock<B: Backend> {
     norm1: LayerNorm<B>,
@@ -492,7 +491,7 @@ impl<B: Backend> VideoTransformerBlock<B> {
     }
 }
 
-/// Multi-head self-attention for video transformer.
+/// 视频 Transformer 的多头自注意力。
 #[derive(Module, Debug)]
 struct VideoSelfAttention<B: Backend> {
     qkv: Linear<B>,
@@ -532,7 +531,7 @@ impl<B: Backend> VideoSelfAttention<B> {
     }
 }
 
-/// Two-layer MLP with GELU activation for video transformer.
+/// 视频 Transformer 中带 GELU 激活的两层 MLP。
 #[derive(Module, Debug)]
 struct VideoMlp<B: Backend> {
     fc1: Linear<B>,
@@ -547,40 +546,40 @@ impl<B: Backend> VideoMlp<B> {
     }
 }
 
-/// V-JEPA model combining video encoder pair and predictor.
+/// 结合视频编码器对与预测器的 V-JEPA 模型。
 ///
-/// Provides a high-level interface for the V-JEPA video pipeline (Bardes et al., 2024).
-/// Uses spatiotemporal masking of tubelets for self-supervised learning on video.
+/// 为 V-JEPA 视频流水线提供高层接口（Bardes et al., 2024）。
+/// 使用 tubelet 的时空掩码进行视频自监督学习。
 #[derive(Module, Debug)]
 pub struct VJepa<B: Backend> {
-    /// Context encoder — trained via gradient descent.
+    /// 上下文编码器——通过梯度下降训练。
     pub context_encoder: VitVideoEncoder<B>,
-    /// Target encoder — updated via EMA (no gradients).
+    /// 目标编码器——通过 EMA 更新（无梯度）。
     pub target_encoder: VitVideoEncoder<B>,
-    /// Predictor — predicts target tubelet representations from context.
+    /// 预测器——根据上下文预测目标 tubelet 表示。
     pub predictor: crate::image::TransformerPredictor<B>,
 }
 
-/// Output of a strict masked V-JEPA forward step.
+/// 严格掩码 V-JEPA 前向步骤的输出。
 #[derive(Debug, Clone)]
 pub struct StrictVJepaForwardOutput<B: Backend> {
-    /// Prediction energy (main loss signal). Shape: `[1]`
+    /// 预测能量（主要损失信号）。形状：`[1]`
     pub energy: Energy<B>,
-    /// Collapse prevention regularization loss. Shape: `[1]`
+    /// 防止表示坍缩的正则化损失。形状：`[1]`
     pub regularization: Tensor<B, 1>,
-    /// Total loss (energy + weighted regularization). Shape: `[1]`
+    /// 总损失（能量 + 加权正则化）。形状：`[1]`
     pub total_loss: Tensor<B, 1>,
-    /// The mask used for this step.
+    /// 本步使用的掩码。
     pub mask: MaskSpec,
-    /// Strictly encoded context representation.
+    /// 严格编码的上下文表示。
     pub context: Representation<B>,
-    /// Predicted target representations.
+    /// 预测的目标表示。
     pub predicted: Representation<B>,
-    /// Actual target representations from the target encoder.
+    /// 来自目标编码器的实际目标表示。
     pub target: Representation<B>,
 }
 
-/// Errors returned by [`VJepa::try_forward_step_strict`].
+/// [`VJepa::try_forward_step_strict`] 返回的错误。
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum StrictVJepaError {
     #[error(transparent)]
@@ -590,11 +589,11 @@ pub enum StrictVJepaError {
 }
 
 impl<B: Backend> VJepa<B> {
-    /// Encode only the visible tubelets before context self-attention runs.
+    /// 在上下文自注意力运行前仅编码可见 tubelet。
     ///
-    /// This method assumes `context_indices` are already valid for the current
-    /// tubelet grid. Use [`VJepa::try_forward_step_strict`] when the indices
-    /// come from caller-controlled masking data.
+    /// 本方法假定 `context_indices` 对当前 tubelet 网格已有效。
+    /// 当索引来自调用方控制的掩码数据时，请使用
+    /// [`VJepa::try_forward_step_strict`]。
     pub fn encode_context_strict(
         &self,
         video: &Tensor<B, 5>,
@@ -604,13 +603,13 @@ impl<B: Backend> VJepa<B> {
             .forward_visible_tokens(video, context_indices)
     }
 
-    /// Execute a strict masked V-JEPA forward step.
+    /// 执行严格掩码的 V-JEPA 前向步骤。
     ///
     /// # Panics
     ///
-    /// Panics if `mask` is invalid or if the predictor receives target
-    /// positions outside its configured capacity. Use
-    /// [`VJepa::try_forward_step_strict`] for typed error reporting.
+    /// 若 `mask` 无效，或预测器收到的目标位置超出其配置容量，则会 panic。
+    /// 如需带类型的错误报告，请使用
+    /// [`VJepa::try_forward_step_strict`]。
     pub fn forward_step_strict<EF, CR>(
         &self,
         video: &Tensor<B, 5>,
@@ -631,7 +630,7 @@ impl<B: Backend> VJepa<B> {
             )
     }
 
-    /// Execute a strict masked V-JEPA forward step with typed error reporting.
+    /// 执行严格掩码的 V-JEPA 前向步骤，并提供带类型的错误报告。
     pub fn try_forward_step_strict<EF, CR>(
         &self,
         video: &Tensor<B, 5>,
@@ -685,17 +684,17 @@ impl<B: Backend> VJepa<B> {
     }
 }
 
-/// Configuration for the V-JEPA model.
+/// V-JEPA 模型的配置。
 #[derive(Debug, Clone)]
 pub struct VJepaConfig {
-    /// Video encoder config (shared by context and target encoders).
+    /// 视频编码器配置（由上下文编码器和目标编码器共享）。
     pub encoder: VitVideoConfig,
-    /// Predictor config.
+    /// 预测器配置。
     pub predictor: crate::image::TransformerPredictorConfig,
 }
 
 impl VJepaConfig {
-    /// Create a tiny config suitable for testing.
+    /// 创建适合测试的微型配置。
     pub fn tiny_test() -> Self {
         let encoder = VitVideoConfig::tiny_test();
         Self {
@@ -710,7 +709,7 @@ impl VJepaConfig {
         }
     }
 
-    /// Initialize a [`VJepa`] model.
+    /// 初始化 [`VJepa`] 模型。
     pub fn init<B: Backend>(&self, device: &B::Device) -> VJepa<B> {
         VJepa {
             context_encoder: self.encoder.init(device),
@@ -784,7 +783,7 @@ mod tests {
         let video: Tensor<TestBackend, 5> = Tensor::zeros([2, 1, 4, 8, 8], &device());
         let repr = encoder.forward(&video);
 
-        // grid: (4/2, 8/2, 8/2) = (2, 4, 4) = 32 tubelets
+        // 网格：(4/2, 8/2, 8/2) = (2, 4, 4) = 32 个 tubelet
         assert_eq!(repr.batch_size(), 2);
         assert_eq!(repr.seq_len(), 32);
         assert_eq!(repr.embed_dim(), 32);
@@ -836,11 +835,11 @@ mod tests {
         };
         let embed = config.init::<TestBackend>(&device());
 
-        // 16 frames, 224x224
+        // 16 帧，224x224
         let video: Tensor<TestBackend, 5> = Tensor::zeros([1, 3, 16, 224, 224], &device());
         let out = embed.forward(video);
 
-        // grid: (16/2, 224/16, 224/16) = (8, 14, 14) = 1568 tubelets
+        // 网格：(16/2, 224/16, 224/16) = (8, 14, 14) = 1568 个 tubelet
         assert_eq!(out.dims(), [1, 1568, 256]);
     }
 
@@ -884,7 +883,7 @@ mod tests {
         let x: Tensor<TestBackend, 3> = Tensor::ones([1, 8, 16], &device());
         let out = rope.forward(x);
 
-        // Positions 0 and 1 should differ (different temporal/spatial positions)
+        // 位置 0 与位置 1 应不同（不同的时间/空间位置）
         let pos0 = out.clone().slice([0..1, 0..1, 0..16]);
         let pos1 = out.clone().slice([0..1, 1..2, 0..16]);
 
@@ -971,7 +970,7 @@ mod tests {
             max_h in 1usize..3,
             max_w in 1usize..3,
         ) {
-            let embed_dim = 12; // divisible by 2, and 6/3=2 per axis
+            let embed_dim = 12; // 可被 2 整除，且每轴 6/3=2
             let config = RotaryPositionEncoding3DConfig::new(embed_dim, max_t, max_h, max_w);
             let rope = config.init::<TestBackend>(&device());
             let seq_len = max_t * max_h * max_w;
@@ -1004,7 +1003,7 @@ mod tests {
     }
 
     // ======================================================================
-    // V-JEPA model tests
+    // V-JEPA 模型测试
     // ======================================================================
 
     #[test]
@@ -1114,11 +1113,11 @@ mod tests {
         ));
     }
 
-    /// BDD: "V-JEPA full pipeline with spatiotemporal masking"
-    /// Given a V-JEPA model with video encoder pair and predictor
-    /// When I encode a video clip, generate a spatiotemporal mask,
-    ///   gather target tubelets, and predict from context
-    /// Then the energy should be finite and non-negative
+    /// BDD："带时空掩码的 V-JEPA 完整流水线"
+    /// Given 一个包含视频编码器对与预测器的 V-JEPA 模型
+    /// When 我编码一段视频、生成时空掩码、
+    ///   收集目标 tubelet，并从上下文进行预测
+    /// Then 能量应为有限且非负
     #[test]
     fn bdd_vjepa_full_pipeline_with_spatiotemporal_masking() {
         use jepa_core::{CollapseRegularizer, EnergyFn, MaskingStrategy};
@@ -1127,22 +1126,22 @@ mod tests {
         let config = VJepaConfig::tiny_test();
         let model = config.init::<TestBackend>(&device());
 
-        // Video: [batch=1, channels=1, frames=4, height=8, width=8]
+        // 视频：[batch=1, channels=1, frames=4, height=8, width=8]
         let video: Tensor<TestBackend, 5> = Tensor::random(
             [1, 1, 4, 8, 8],
             burn::tensor::Distribution::Normal(0.0, 1.0),
             &device(),
         );
 
-        // 1. Encode with both encoders
+        // 1. 使用两个编码器进行编码
         let context_repr = model.context_encoder.forward(&video);
         let target_repr = model.target_encoder.forward(&video);
 
-        // grid: (4/2, 8/2, 8/2) = (2, 4, 4) = 32 tubelets
+        // 网格：(4/2, 8/2, 8/2) = (2, 4, 4) = 32 个 tubelet
         assert_eq!(context_repr.seq_len(), 32);
         assert_eq!(target_repr.seq_len(), 32);
 
-        // 2. Generate spatiotemporal mask
+        // 2. 生成时空掩码
         let masking = jepa_core::masking::SpatiotemporalMasking {
             num_targets: 2,
             temporal_extent: (1, 2),
@@ -1158,24 +1157,24 @@ mod tests {
         assert!(mask.validate().is_ok());
         assert_eq!(mask.context_indices.len() + mask.target_indices.len(), 32);
 
-        // 3. Gather target tubelets
+        // 3. 收集目标 tubelet
         let target_gathered = target_repr.gather(&mask.target_indices);
         assert_eq!(target_gathered.seq_len(), mask.target_indices.len());
 
-        // 4. Predict targets from context
+        // 4. 从上下文预测目标
         let num_targets = mask.target_indices.len();
         let target_pos: Tensor<TestBackend, 2> = Tensor::zeros([1, num_targets], &device());
         let predicted = model.predictor.predict(&context_repr, &target_pos, None);
         assert_eq!(predicted.seq_len(), num_targets);
         assert_eq!(predicted.embed_dim(), 32);
 
-        // 5. Compute energy
+        // 5. 计算能量
         let energy = jepa_core::energy::L2Energy.compute(&predicted, &target_gathered);
         let val: f32 = energy.value.into_scalar().elem();
         assert!(val.is_finite(), "energy should be finite, got {val}");
         assert!(val >= 0.0, "L2 energy should be non-negative, got {val}");
 
-        // 6. Collapse regularization
+        // 6. 表示坍缩正则化
         let embed_dim = predicted.embed_dim();
         let pred_flat = predicted.embeddings.reshape([num_targets, embed_dim]);
         let target_flat = target_gathered.embeddings.reshape([num_targets, embed_dim]);

@@ -1,9 +1,9 @@
-//! Browser-adapted training loop for I-JEPA.
+//! 适配浏览器的 I-JEPA 训练循环。
 //!
-//! Instead of a blocking loop, this module exposes a single `train_step`
-//! function that executes one gradient update. The JavaScript layer calls
-//! this repeatedly via `requestAnimationFrame` or `setInterval` to yield
-//! back to the browser event loop between steps.
+//! 本模块不采用阻塞式循环，而是暴露单个 `train_step` 函数，
+//! 执行一次梯度更新。JavaScript 层通过 `requestAnimationFrame` 或
+//! `setInterval` 反复调用它，从而在步与步之间将控制权交还给
+//! 浏览器事件循环。
 
 use burn::optim::{GradientsParams, Optimizer};
 use burn::prelude::*;
@@ -16,17 +16,17 @@ use jepa_train::schedule::LrSchedule;
 use crate::backend::{CpuBackend, CPU_DEVICE};
 use crate::state::{StepMetrics, TrainingState};
 
-/// Execute a single training step and return metrics.
+/// 执行单次训练步并返回指标。
 ///
-/// This is the core function called from JavaScript on each animation frame.
-/// It generates synthetic data, runs the I-JEPA forward pass, computes
-/// gradients, steps the optimizer, and updates the target encoder via EMA.
+/// 这是 JavaScript 在每个动画帧中调用的核心函数。
+/// 它生成合成数据、运行 I-JEPA 前向传播、计算梯度、
+/// 推进优化器，并通过 EMA 更新目标编码器。
 pub fn train_step(state: &mut TrainingState) -> StepMetrics {
     let step = state.current_step;
     let lr = state.lr_schedule.get_lr(step);
     let ema_momentum = state.ema.get_momentum(step);
 
-    // Generate synthetic random batch.
+    // 生成合成的随机批次。
     let batch_size = state.config.batch_size;
     let in_channels = state.vit_config.in_channels;
     let height = state.vit_config.image_height;
@@ -37,12 +37,12 @@ pub fn train_step(state: &mut TrainingState) -> StepMetrics {
         &CPU_DEVICE,
     );
 
-    // Generate mask.
+    // 生成掩码。
     let mask = state
         .masking
         .generate_mask(&state.input_shape, &mut state.rng);
 
-    // Forward pass (strict masking).
+    // 前向传播（严格掩码）。
     let energy_fn = L2Energy;
     let regularizer = VICReg::default();
     let output = state.model.forward_step_strict(
@@ -53,16 +53,16 @@ pub fn train_step(state: &mut TrainingState) -> StepMetrics {
         state.config.reg_weight,
     );
 
-    // Extract scalar metrics before backward pass consumes the graph.
+    // 在反向传播消耗计算图之前提取标量指标。
     let energy_val: f64 = f64::from(output.energy.value.clone().into_scalar());
     let reg_val: f64 = f64::from(output.regularization.clone().into_scalar());
     let total_val: f64 = f64::from(output.total_loss.clone().into_scalar());
 
-    // Backward pass and optimizer step.
+    // 反向传播与优化器步进。
     let grads = GradientsParams::from_grads(output.total_loss.backward(), &state.model);
     state.model = state.optimizer.step(lr, state.model.clone(), grads);
 
-    // EMA update of target encoder.
+    // 目标编码器的 EMA 更新。
     state.model.target_encoder = state
         .model
         .target_encoder

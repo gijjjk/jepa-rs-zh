@@ -1,13 +1,11 @@
-//! World model planning demonstration.
+//! 世界模型规划演示。
 //!
-//! This example demonstrates the action-conditioned world model and
-//! random-shooting planner (CEM).
+//! 本示例演示动作条件世界模型与随机打靶规划器（CEM）。
 //!
-//! Scenario: A simple 2D navigation task where an agent must plan
-//! a sequence of actions to move from a start position to a goal
-//! position in representation space.
+//! 场景：一个简单的二维导航任务，智能体必须规划一系列动作，
+//! 以在表示空间中从起始位置移动到目标位置。
 //!
-//! Run with: `cargo run -p jepa-world --example world_model_planning`
+//! 运行方式：`cargo run -p jepa-world --example world_model_planning`
 
 use burn::tensor::{ElementConversion, Tensor};
 use burn_ndarray::NdArray;
@@ -19,10 +17,10 @@ use jepa_world::planner::{L2Cost, RandomShootingConfig, RandomShootingPlanner, W
 
 type B = NdArray<f32>;
 
-/// Simple linear dynamics model for the 2D navigation task.
+/// 用于二维导航任务的简单线性动力学模型。
 ///
-/// The state evolves as: next_state = state + action
-/// This models a simple integrator (position += velocity).
+/// 状态演化方式为：next_state = state + action
+/// 这建模了一个简单的积分器（position += velocity）。
 struct NavigationDynamics;
 
 impl ActionConditionedPredictor<B> for NavigationDynamics {
@@ -35,7 +33,7 @@ impl ActionConditionedPredictor<B> for NavigationDynamics {
         let action_dim = action.action_dim();
         let dim = embed_dim.min(action_dim);
 
-        // Broadcast action across sequence dimension
+        // 沿序列维度广播动作
         let a = action
             .data
             .clone()
@@ -43,7 +41,7 @@ impl ActionConditionedPredictor<B> for NavigationDynamics {
             .unsqueeze::<3>()
             .expand([batch, seq_len, dim]);
 
-        // For dims beyond action_dim, state stays the same
+        // 对于超过 action_dim 的维度，状态保持不变
         if dim < embed_dim {
             let unchanged =
                 current_state
@@ -67,14 +65,14 @@ fn main() {
 
     let device = burn_ndarray::NdArrayDevice::Cpu;
 
-    // --- Setup ---
+    // --- 设置 ---
     let embed_dim = 4;
     let action_dim = 4;
     let seq_len = 1;
 
-    // Start at the origin
+    // 从原点开始
     let start = Representation::new(Tensor::<B, 3>::zeros([1, seq_len, embed_dim], &device));
-    // Goal: [1, 1, 1, 1]
+    // 目标：[1, 1, 1, 1]
     let goal = Representation::new(Tensor::<B, 3>::ones([1, seq_len, embed_dim], &device));
 
     println!("Navigation task:");
@@ -83,10 +81,10 @@ fn main() {
     println!("  Goal:  [1, 1, 1, 1]");
     println!();
 
-    // --- Create World Model ---
+    // --- 创建世界模型 ---
     let world_model = WorldModel::new(NavigationDynamics, L2Cost);
 
-    // --- Baseline: no action ---
+    // --- 基线：无动作 ---
     let baseline_cost: f32 = world_model
         .evaluate_plan(&start, &[], &goal)
         .value
@@ -95,7 +93,7 @@ fn main() {
     println!("Baseline cost (no action): {:.6}", baseline_cost);
     println!();
 
-    // --- Manual plan: single step to goal ---
+    // --- 手动计划：单步到达目标 ---
     let perfect_plan = vec![Action::new(Tensor::ones([1, action_dim], &device))];
     let perfect_cost: f32 = world_model
         .evaluate_plan(&start, &perfect_plan, &goal)
@@ -104,7 +102,7 @@ fn main() {
         .elem();
     println!("Perfect plan cost (oracle): {:.6}", perfect_cost);
 
-    // --- Rollout visualization ---
+    // --- 推演可视化 ---
     let trajectory = world_model.rollout(&start, &perfect_plan);
     println!("Rollout ({} states):", trajectory.len());
     for (i, state) in trajectory.iter().enumerate() {
@@ -122,7 +120,7 @@ fn main() {
     }
     println!();
 
-    // --- CEM Planning ---
+    // --- CEM 规划 ---
     println!("Running CEM planner...");
     let config = RandomShootingConfig {
         num_candidates: 256,
@@ -133,7 +131,7 @@ fn main() {
     let planner = RandomShootingPlanner::new(config.clone());
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(42);
 
-    // Plan a multi-step trajectory
+    // 规划多步轨迹
     let horizon = 3;
     let result = planner.plan(&world_model, &start, &goal, horizon, action_dim, &mut rng);
 
@@ -169,7 +167,7 @@ fn main() {
     }
     println!();
 
-    // --- Summary ---
+    // --- 摘要 ---
     let improvement = (1.0 - result.cost / baseline_cost) * 100.0;
     println!("Summary:");
     println!("  Baseline cost:  {:.6}", baseline_cost);

@@ -1,6 +1,6 @@
-//! Criterion benchmarks for jepa-train operations.
+//! jepa-train 各操作的 Criterion 基准测试。
 //!
-//! Run with: `cargo bench -p jepa-train`
+//! 运行方式：`cargo bench -p jepa-train`
 
 use std::hint::black_box;
 
@@ -24,7 +24,7 @@ fn device() -> burn_ndarray::NdArrayDevice {
     burn_ndarray::NdArrayDevice::Cpu
 }
 
-// --- Test helpers ---
+// --- 测试辅助工具 ---
 
 #[derive(Clone)]
 struct BenchEncoder {
@@ -67,7 +67,7 @@ impl Predictor<B> for BenchPredictor {
     }
 }
 
-// --- LR Schedule Benchmarks ---
+// --- 学习率调度基准测试 ---
 
 fn bench_warmup_cosine_schedule(c: &mut Criterion) {
     let mut group = c.benchmark_group("schedule/warmup_cosine");
@@ -101,7 +101,7 @@ fn bench_warmup_cosine_schedule(c: &mut Criterion) {
     group.finish();
 }
 
-// --- JepaComponents Forward Step Benchmarks ---
+// --- JepaComponents 前向步基准测试 ---
 
 fn bench_jepa_forward_step(c: &mut Criterion) {
     let mut group = c.benchmark_group("trainer/forward_step");

@@ -13,9 +13,11 @@
 
 ---
 
-Alpha Rust implementation of **JEPA** (Joint Embedding Predictive Architecture) — the self-supervised learning framework from [Yann LeCun and Meta AI](https://openreview.net/pdf?id=BZ5a1r-kVsf) for learning world models that predict in representation space rather than pixel space.
+**JEPA**（联合嵌入预测架构，Joint Embedding Predictive Architecture）的 Alpha 阶段 Rust 实现——这是 [Yann LeCun 与 Meta AI](https://openreview.net/pdf?id=BZ5a1r-kVsf) 提出的自监督学习框架，用于学习在表示空间而非像素空间中进行预测的世界模型。
 
-**jepa-rs** provides modular, backend-agnostic building blocks for I-JEPA (images), V-JEPA (video), C-JEPA (causal object-centric), and hierarchical world models, built on top of the [burn](https://burn.dev) deep learning framework. It includes a CLI, an interactive TUI dashboard, a browser demo crate for local experimentation, safetensors checkpoint loading, ONNX metadata inspection, and a pretrained model registry for Facebook Research models.
+**jepa-rs** 构建于 [burn](https://burn.dev) 深度学习框架之上，为 I-JEPA（图像）、V-JEPA（视频）、C-JEPA（因果、以对象为中心）以及分层世界模型提供模块化、与后端无关的构建块。它包含命令行界面（CLI）、交互式终端用户界面（TUI）仪表盘、用于本地实验的浏览器演示 crate、safetensors 检查点加载、ONNX 元数据检查，以及面向 Facebook Research 模型的预训练模型注册表。
+
+> **中文译本说明**：本仓库是 [AbdelStark/jepa-rs](https://github.com/AbdelStark/jepa-rs) 的简体中文学习译本，仅翻译注释与文档，代码逻辑与上游保持一致。翻译约定、术语表与上游同步方法见 [TRANSLATION.md](TRANSLATION.md)。
 
 ```
                     ┌──────────────┐
@@ -35,33 +37,33 @@ Alpha Rust implementation of **JEPA** (Joint Embedding Predictive Architecture) 
                                              └───────────────┘
 ```
 
-## Why jepa-rs?
+## 为什么选择 jepa-rs？
 
-| | jepa-rs | Python (PyTorch) |
+| | jepa-rs | Python（PyTorch） |
 |---|---|---|
-| **Runtime** | Native binary, no Python/CUDA dependency | Requires Python + PyTorch + CUDA |
-| **Inference** | Safetensors checkpoint loading, ONNX metadata | PyTorch runtime |
-| **Memory** | Rust ownership, no GC pauses | Python GC + PyTorch allocator |
-| **Backend** | Any burn backend (CPU, GPU, WebGPU, WASM) | CUDA-centric |
-| **Type safety** | Compile-time tensor shape checks | Runtime shape errors |
-| **Deployment** | Single static binary | Docker + Python environment |
+| **运行时** | 原生二进制，无 Python/CUDA 依赖 | 需要 Python + PyTorch + CUDA |
+| **推理** | Safetensors 检查点加载、ONNX 元数据 | PyTorch 运行时 |
+| **内存** | Rust 所有权，无 GC 停顿 | Python GC + PyTorch 分配器 |
+| **后端** | 任意 burn 后端（CPU、GPU、WebGPU、WASM） | 以 CUDA 为中心 |
+| **类型安全** | 编译期张量形状检查 | 运行时形状错误 |
+| **部署** | 单一静态二进制 | Docker + Python 环境 |
 
-## Pretrained Models
+## 预训练模型
 
-jepa-rs supports loading official Facebook Research pretrained JEPA models:
+jepa-rs 支持加载 Facebook Research 官方的预训练 JEPA 模型：
 
-| Model | Architecture | Params | Resolution | Dataset | Weights |
+| 模型 | 架构 | 参数量 | 分辨率 | 数据集 | 权重 |
 |-------|-------------|--------|-----------|---------|---------|
-| **I-JEPA ViT-H/14** | ViT-Huge, patch 14 | 632M | 224x224 | ImageNet-1K | [Download](https://dl.fbaipublicfiles.com/ijepa/IN1K-vit.h.14-300e.pth.tar) \| [HuggingFace](https://huggingface.co/facebook/ijepa_vith14_1k) |
-| **I-JEPA ViT-H/16-448** | ViT-Huge, patch 16 | 632M | 448x448 | ImageNet-1K | [Download](https://dl.fbaipublicfiles.com/ijepa/IN1K-vit.h.16.448-300e.pth.tar) \| [HuggingFace](https://huggingface.co/facebook/ijepa_vith16_448) |
-| **I-JEPA ViT-H/14** | ViT-Huge, patch 14 | 632M | 224x224 | ImageNet-22K | [Download](https://dl.fbaipublicfiles.com/ijepa/IN22K-vit.h.14-900e.pth.tar) |
-| **I-JEPA ViT-G/16** | ViT-Giant, patch 16 | 1.0B | 224x224 | ImageNet-22K | [Download](https://dl.fbaipublicfiles.com/ijepa/IN22K-vit.g.16-600e.pth.tar) |
-| **V-JEPA ViT-L/16** | ViT-Large, patch 16 | 304M | 224x224 | VideoMix2M | [Download](https://dl.fbaipublicfiles.com/jepa/vit.l.16-k400-300e.pth.tar) |
-| **V-JEPA ViT-H/16** | ViT-Huge, patch 16 | 632M | 224x224 | VideoMix2M | [Download](https://dl.fbaipublicfiles.com/jepa/vit.h.16-k400-300e.pth.tar) |
+| **I-JEPA ViT-H/14** | ViT-Huge，图块 14 | 632M | 224x224 | ImageNet-1K | [下载](https://dl.fbaipublicfiles.com/ijepa/IN1K-vit.h.14-300e.pth.tar) \| [HuggingFace](https://huggingface.co/facebook/ijepa_vith14_1k) |
+| **I-JEPA ViT-H/16-448** | ViT-Huge，图块 16 | 632M | 448x448 | ImageNet-1K | [下载](https://dl.fbaipublicfiles.com/ijepa/IN1K-vit.h.16.448-300e.pth.tar) \| [HuggingFace](https://huggingface.co/facebook/ijepa_vith16_448) |
+| **I-JEPA ViT-H/14** | ViT-Huge，图块 14 | 632M | 224x224 | ImageNet-22K | [下载](https://dl.fbaipublicfiles.com/ijepa/IN22K-vit.h.14-900e.pth.tar) |
+| **I-JEPA ViT-G/16** | ViT-Giant，图块 16 | 1.0B | 224x224 | ImageNet-22K | [下载](https://dl.fbaipublicfiles.com/ijepa/IN22K-vit.g.16-600e.pth.tar) |
+| **V-JEPA ViT-L/16** | ViT-Large，图块 16 | 304M | 224x224 | VideoMix2M | [下载](https://dl.fbaipublicfiles.com/jepa/vit.l.16-k400-300e.pth.tar) |
+| **V-JEPA ViT-H/16** | ViT-Huge，图块 16 | 632M | 224x224 | VideoMix2M | [下载](https://dl.fbaipublicfiles.com/jepa/vit.h.16-k400-300e.pth.tar) |
 
-## Quick Start
+## 快速开始
 
-### Installation
+### 安装
 
 ```toml
 # Cargo.toml
@@ -73,7 +75,7 @@ jepa-compat = "0.1.0"  # For ONNX + checkpoint loading
 
 ### CLI
 
-The `jepa` binary provides a unified CLI for the workspace:
+`jepa` 二进制为工作区（workspace）提供统一的命令行界面（CLI）：
 
 ```bash
 # Install the CLI from crates.io
@@ -112,24 +114,17 @@ jepa encode --model model.safetensors --preset vit-base-16
 jepa encode --model model.onnx --height 224 --width 224
 ```
 
-The CLI `train` command now runs real strict masked-image optimization with
-AdamW and EMA. It chooses one input source per run:
+CLI 的 `train` 命令现在会使用 AdamW 和 EMA 执行真正的严格掩码图像优化。每次运行会选择一种输入来源：
 
-- `--dataset-dir <PATH>` for a recursive image-folder dataset (`jpg`, `jpeg`, `png`, `webp`) with decode, RGB conversion, shorter-side resize, center crop, CHW tensor conversion, and normalization
-- `--dataset <FILE> --dataset-key <KEY>` for a safetensors image tensor shaped `[N, C, H, W]`
-- no dataset flags for the synthetic random-tensor fallback
+- `--dataset-dir <PATH>`：用于递归扫描的图像文件夹数据集（`jpg`、`jpeg`、`png`、`webp`），包含解码、RGB 转换、短边缩放、中心裁剪、CHW 张量转换与归一化
+- `--dataset <FILE> --dataset-key <KEY>`：用于形状为 `[N, C, H, W]` 的 safetensors 图像张量
+- 不使用任何数据集标志，则回退到合成的随机张量路径
 
-Image-folder preprocessing defaults to the preset image size for `--crop-size`
-and the ImageNet RGB normalization statistics when `--mean` and `--std` are
-omitted. Dataset loading is currently single-threaded.
-`jepa encode` executes real encoder weights for `.safetensors` and `.onnx`
-inputs; other extensions still fall back to the preset demo path.
+图像文件夹预处理默认情况下，`--crop-size` 取预设的图像尺寸；当省略 `--mean` 和 `--std` 时，使用 ImageNet RGB 归一化统计量。数据集加载目前为单线程。对于 `.safetensors` 和 `.onnx` 输入，`jepa encode` 会执行真实的编码器权重；其他扩展名仍会回退到预设演示路径。
 
-### Runnable Examples
+### 可运行示例
 
-The `jepa` crate now ships runnable examples under
-`crates/jepa/examples/` that exercise the real training command instead of
-mocking the CLI path:
+`jepa` crate 现在在 `crates/jepa/examples/` 下提供了可运行示例，这些示例调用真实的训练命令，而不是模拟 CLI 路径：
 
 ```bash
 # Create a tiny recursive image-folder dataset under target/example-data/jepa/
@@ -142,25 +137,13 @@ cargo run -p jepa --example train_image_folder_demo
 cargo run -p jepa --example train_synthetic_demo
 ```
 
-The image-folder example deliberately uses a very small generated dataset
-(6 PNG files across nested subdirectories). That is enough for a meaningful
-smoke demo of recursive dataset discovery, decode, resize, crop, normalize,
-batching, masking, optimizer updates, and EMA without checking a large image
-corpus into git. It is not large enough to demonstrate real representation
-learning quality; it is an execution demo, not a benchmark dataset.
+图像文件夹示例刻意使用一个非常小的生成数据集（分布在嵌套子目录中的 6 个 PNG 文件）。这足以对递归数据集发现、解码、缩放、裁剪、归一化、批处理、掩码、优化器更新和 EMA 做一次有意义的冒烟演示，而无需将大型图像语料库提交到 git。它的规模不足以展示真实的表示学习质量；它只是一个执行演示，而非基准测试数据集。
 
-The TUI now incorporates these demos in the `Training` tab as a guided demo
-runner. Launch `jepa`, switch to tab `3`, choose a demo with `j/k`, and press
-`Enter` to run it. The panel streams real run logs, step metrics, loss/energy
-charts, and a short interpretation of what happened.
+TUI 现在在 `Training` 标签页中将这些演示整合为一个引导式演示运行器。启动 `jepa`，切换到标签 `3`，用 `j/k` 选择演示，按 `Enter` 运行。面板会流式显示真实的运行日志、步指标、损失/能量图表，以及一段简要的结果解读。
 
-The TUI `Inference` tab on `4` adds a separate guided walkthrough for encoder
-inference. It runs deterministic demo image patterns through a preset ViT,
-streams phase changes, per-sample latency and embedding statistics, and explains
-what the representation telemetry means. The walkthrough is intentionally a
-pipeline demo rather than a pretrained semantic benchmark.
+位于 `4` 号位的 TUI `Inference` 标签页新增了一个独立的编码器推理引导式演练。它让确定性的演示图像模式通过一个预设 ViT，流式显示阶段变化、逐样本延迟与嵌入统计，并解释表示遥测数据的含义。该演练刻意设计为流水线演示，而非预训练语义基准测试。
 
-If you want to run the CLI directly after generating the demo dataset:
+如果你想在生成演示数据集后直接运行 CLI：
 
 ```bash
 cargo run -p jepa -- train --preset vit-small-16 --steps 2 --batch-size 2 \
@@ -168,7 +151,7 @@ cargo run -p jepa -- train --preset vit-small-16 --steps 2 --batch-size 2 \
   --resize 256 --crop-size 224 --shuffle --dataset-limit 6
 ```
 
-### Loading SafeTensors Checkpoints
+### 加载 SafeTensors 检查点
 
 ```rust
 use jepa_compat::safetensors::load_checkpoint;
@@ -186,7 +169,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-### Building JEPA Models from Scratch
+### 从头构建 JEPA 模型
 
 ```rust
 use burn::prelude::*;
@@ -229,7 +212,7 @@ fn main() {
 }
 ```
 
-### Browse Available Models
+### 浏览可用模型
 
 ```rust
 use jepa_compat::registry::{list_models, find_model};
@@ -251,7 +234,7 @@ fn main() {
 }
 ```
 
-## Architecture
+## 架构
 
 ```text
 jepa-rs/
@@ -299,35 +282,32 @@ jepa-rs/
     └── Backend status    CPU-backed path today; WebGPU scaffolding remains internal
 ```
 
-All tensor-bearing APIs are generic over `B: Backend`, allowing transparent execution on CPU (NdArray), GPU (WGPU), or WebAssembly backends.
+所有涉及张量的 API 都对 `B: Backend` 泛型，从而可在 CPU（NdArray）、GPU（WGPU）或 WebAssembly 后端上透明执行。
 
-## ONNX Support
+## ONNX 支持
 
-jepa-rs provides ONNX metadata inspection and initializer loading through `jepa-compat`. This allows inspecting model structure, input/output specs, and importing weight initializers from `.onnx` files.
+jepa-rs 通过 `jepa-compat` 提供 ONNX 元数据检查与初始化器加载。借此可以检查模型结构、输入/输出规格，并从 `.onnx` 文件导入权重初始化器。
 
-**Current scope**: metadata inspection and weight import are production-ready. Tract-based ONNX graph execution exists (`OnnxSession`, `OnnxEncoder`) but is not yet production-grade — it is functional for prototyping and testing.
+**当前范围**：元数据检查与权重导入已达到生产可用水平。基于 tract 的 ONNX 图执行已存在（`OnnxSession`、`OnnxEncoder`），但尚未达到生产级——可用于原型设计与测试。
 
-## Examples
+## 示例
 
-| Example | Description | Run command |
+| 示例 | 描述 | 运行命令 |
 |---------|-------------|-------------|
-| `jepa` | Interactive TUI dashboard | `cargo run -p jepa` |
-| `jepa models` | Browse pretrained model registry | `cargo run -p jepa -- models` |
-| `jepa train` | Launch a training run | `cargo run -p jepa -- train --preset vit-base-16` |
-| `prepare_demo_image_folder` | Generate a tiny recursive dataset for `--dataset-dir` demos | `cargo run -p jepa --example prepare_demo_image_folder` |
-| `train_image_folder_demo` | Run the real `jepa train` image-folder path on generated images | `cargo run -p jepa --example train_image_folder_demo` |
-| `train_synthetic_demo` | Run the real `jepa train` synthetic fallback path | `cargo run -p jepa --example train_synthetic_demo` |
-| `ijepa_demo` | Full I-JEPA forward pass pipeline | `cargo run -p jepa-vision --example ijepa_demo` |
-| `ijepa_train_loop` | Training loop with metrics | `cargo run -p jepa-vision --example ijepa_train_loop` |
-| `world_model_planning` | World model with random shooting | `cargo run -p jepa-world --example world_model_planning` |
-| `model_registry` | Browse pretrained models (library) | `cargo run -p jepa-compat --example model_registry` |
+| `jepa` | 交互式 TUI 仪表盘 | `cargo run -p jepa` |
+| `jepa models` | 浏览预训练模型注册表 | `cargo run -p jepa -- models` |
+| `jepa train` | 启动一次训练运行 | `cargo run -p jepa -- train --preset vit-base-16` |
+| `prepare_demo_image_folder` | 为 `--dataset-dir` 演示生成一个小型递归数据集 | `cargo run -p jepa --example prepare_demo_image_folder` |
+| `train_image_folder_demo` | 在生成的图像上运行真实的 `jepa train` 图像文件夹路径 | `cargo run -p jepa --example train_image_folder_demo` |
+| `train_synthetic_demo` | 运行真实的 `jepa train` 合成回退路径 | `cargo run -p jepa --example train_synthetic_demo` |
+| `ijepa_demo` | 完整的 I-JEPA 前向传播流水线 | `cargo run -p jepa-vision --example ijepa_demo` |
+| `ijepa_train_loop` | 带指标的训练循环 | `cargo run -p jepa-vision --example ijepa_train_loop` |
+| `world_model_planning` | 带随机打靶规划的世界模型 | `cargo run -p jepa-world --example world_model_planning` |
+| `model_registry` | 浏览预训练模型（库） | `cargo run -p jepa-compat --example model_registry` |
 
-The browser demo lives in `crates/jepa-web`. Its exported WASM path currently
-uses the deterministic CPU backend for reliable local demos and tests; see the
-architecture and production-gap docs below before treating it as a WebGPU-ready
-surface.
+浏览器演示位于 `crates/jepa-web`。其导出的 WASM 路径目前使用确定性的 CPU 后端，以保证本地演示与测试可靠；在将其视为可用于 WebGPU 的接口之前，请参阅下文架构与生产环境差距文档。
 
-## Build & Test
+## 构建与测试
 
 ```bash
 # Build everything
@@ -355,7 +335,7 @@ cargo test -p jepa-compat
 cargo test -p jepa-web
 ```
 
-### Extended quality gates
+### 扩展质量门禁
 
 ```bash
 # Code coverage (requires cargo-llvm-cov)
@@ -368,160 +348,156 @@ cargo llvm-cov --workspace --all-features --fail-under-lines 80
 cargo bench --workspace --no-run
 ```
 
-## Project Docs
+## 项目文档
 
-- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) - crate boundaries, data flow, and invariants
-- [docs/QUALITY_GATES.md](./docs/QUALITY_GATES.md) - exact local and release verification commands
-- [docs/RELEASE.md](./docs/RELEASE.md) - current release checklist and publish constraints
-- [docs/ROADMAP.md](./docs/ROADMAP.md) - next milestones with explicit exit criteria
-- [docs/PRODUCTION_GAPS.md](./docs/PRODUCTION_GAPS.md) - honest register of remaining blockers and risks
+- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) - crate 边界、数据流与不变量
+- [docs/QUALITY_GATES.md](./docs/QUALITY_GATES.md) - 确切的本地与发布验证命令
+- [docs/RELEASE.md](./docs/RELEASE.md) - 当前发布检查清单与发布约束
+- [docs/ROADMAP.md](./docs/ROADMAP.md) - 带有明确退出标准的下一批里程碑
+- [docs/PRODUCTION_GAPS.md](./docs/PRODUCTION_GAPS.md) - 如实记录剩余阻塞项与风险
 
-## Project Status
+## 项目状态
 
-As of **2026-03-16**, this project is **alpha**. It is suitable for research,
-local demos, and extension work; it is not yet suitable for unqualified
-production deployment of every advertised surface. In particular, strict video
-parity is still pending, ONNX graph execution remains a prototype path, and the
-browser demo uses the CPU-backed WASM path today.
+截至 **2026-03-16**，本项目处于 **alpha** 阶段。它适用于研究、本地演示与扩展开发；但尚不适合将每个对外宣称的功能面都无条件用于生产部署。具体而言，严格的视频一致性仍待完成，ONNX 图执行仍是原型路径，浏览器演示目前使用基于 CPU 的 WASM 路径。
 
-### What works
+### 可用功能
 
-- Complete I-JEPA, V-JEPA, and C-JEPA architectures with strict masked-encoder paths
-- CLI with 6 commands (`models`, `inspect`, `checkpoint`, `train`, `encode`, `tui`)
-- Interactive TUI dashboard with 6 tabs (Dashboard, Models, Training, Inference, Checkpoint, About)
-- Browser demo crate with deterministic CPU-backed WASM training and inference for local experimentation
-- SafeTensors checkpoint loading with automatic key remapping
-- ONNX metadata inspection and initializer loading
-- Pretrained model registry with download URLs
-- Differential parity tests against 3 checked-in strict image fixtures
-- Comprehensive test suite (500+ tests), property-based testing, fuzz targets
-- All standard ViT configs: ViT-S/16, ViT-B/16, ViT-L/16, ViT-H/14, ViT-H/16, ViT-G/16
+- 完整的 I-JEPA、V-JEPA 和 C-JEPA 架构，带有严格的掩码编码器路径
+- 包含 6 条命令的 CLI（`models`、`inspect`、`checkpoint`、`train`、`encode`、`tui`）
+- 含 6 个标签页（Dashboard、Models、Training、Inference、Checkpoint、About）的交互式 TUI 仪表盘
+- 浏览器演示 crate，提供确定性的、基于 CPU 的 WASM 训练与推理，用于本地实验
+- SafeTensors 检查点加载，支持自动键映射
+- ONNX 元数据检查与初始化器加载
+- 带下载 URL 的预训练模型注册表
+- 针对 3 个已提交的严格图像基准夹具（fixture）的差分一致性测试
+- 全面的测试套件（500+ 个测试）、基于属性的测试、模糊测试目标
+- 全部标准 ViT 配置：ViT-S/16、ViT-B/16、ViT-L/16、ViT-H/14、ViT-H/16、ViT-G/16
 
-### Known limitations
+### 已知局限
 
-- The generic trainer slices tokens after encoder forward; strict pre-attention masking is available via `IJepa::forward_step_strict` and `VJepa::forward_step_strict`
-- ONNX support covers metadata inspection and initializer loading only, not graph execution
-- The `jepa-web` crate keeps `burn-wgpu` scaffolding in-tree, but the exported browser demo currently runs on the `burn-ndarray` CPU backend only
-- Differential parity runs in CI for strict image fixtures; broader video parity is pending
-- First-time crates.io release must be published in dependency order because the workspace crates depend on each other by version
+- 通用训练器在编码器前向传播之后对 token 进行切片；严格的注意力前掩码可通过 `IJepa::forward_step_strict` 和 `VJepa::forward_step_strict` 获得
+- ONNX 支持仅覆盖元数据检查与初始化器加载，不包括图执行
+- `jepa-web` crate 在仓库中保留了 `burn-wgpu` 脚手架，但导出的浏览器演示目前仅运行在 `burn-ndarray` CPU 后端上
+- 差分一致性测试在 CI 中针对严格图像基准夹具运行；更广泛的视频一致性仍待完成
+- 由于工作区各 crate 按版本相互依赖，首次 crates.io 发布必须按依赖顺序进行
 
-## JEPA Variants: What We Implement
+## JEPA 变体：我们实现了什么
 
-The JEPA family has grown across several papers. Here is exactly what jepa-rs implements and how each component maps to a specific paper and reference codebase.
+JEPA 家族已在多篇论文中不断发展壮大。以下确切说明 jepa-rs 实现了什么，以及每个组件如何对应到具体论文与参考代码库。
 
-### I-JEPA (Image)
+### I-JEPA（图像）
 
 | | |
 |---|---|
-| **Paper** | [Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture](https://arxiv.org/abs/2301.08243) (Assran et al., CVPR 2023) |
-| **Reference code** | [`facebookresearch/ijepa`](https://github.com/facebookresearch/ijepa) (archived) |
-| **jepa-rs struct** | `IJepa<B>` in `jepa-vision` ([`crates/jepa-vision/src/image.rs`](crates/jepa-vision/src/image.rs)) |
-| **What it does** | Self-supervised image representation learning. A ViT context-encoder sees only visible patches; a lightweight predictor predicts representations of masked target patches. The target-encoder is an EMA copy of the context-encoder. |
-| **Masking** | `BlockMasking` — contiguous rectangular blocks on the 2D patch grid. |
-| **Faithful path** | `IJepa::forward_step_strict` — filters tokens *before* encoder self-attention (matches the paper). |
-| **Approximate path** | `JepaComponents::forward_step` in `jepa-train` — encodes full input then slices (post-encoder masking; cheaper but not faithful). |
-| **Parity status** | 3 checked-in strict image fixtures verified in CI. |
+| **论文** | [Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture](https://arxiv.org/abs/2301.08243)（Assran 等，CVPR 2023） |
+| **参考代码** | [`facebookresearch/ijepa`](https://github.com/facebookresearch/ijepa)（已归档） |
+| **jepa-rs 结构体** | `jepa-vision` 中的 `IJepa<B>`（[`crates/jepa-vision/src/image.rs`](crates/jepa-vision/src/image.rs)） |
+| **功能** | 自监督图像表示学习。ViT 上下文编码器只看到可见图块；一个轻量预测器预测被掩码的目标图块的表示。目标编码器是上下文编码器的 EMA 副本。 |
+| **掩码** | `BlockMasking`——二维图块网格上的连续矩形块。 |
+| **忠实路径** | `IJepa::forward_step_strict`——在编码器自注意力*之前*过滤 token（与论文一致）。 |
+| **近似路径** | `jepa-train` 中的 `JepaComponents::forward_step`——先编码完整输入再切片（编码器后掩码；更省算力但不忠实于论文）。 |
+| **一致性状态** | 3 个已提交的严格图像基准夹具在 CI 中验证通过。 |
 
-### V-JEPA (Video)
-
-| | |
-|---|---|
-| **Paper** | [Revisiting Feature Prediction for Learning Visual Representations from Video](https://arxiv.org/abs/2404.08471) (Bardes et al., 2024) |
-| **Reference code** | [`facebookresearch/jepa`](https://github.com/facebookresearch/jepa) |
-| **jepa-rs struct** | `VJepa<B>` in `jepa-vision` ([`crates/jepa-vision/src/video.rs`](crates/jepa-vision/src/video.rs)) |
-| **What it does** | Extends I-JEPA to video. A ViT encoder processes 3D tubelets (space + time) with 3D RoPE. |
-| **Masking** | `SpatiotemporalMasking` — contiguous 3D regions in the spatiotemporal grid. |
-| **Faithful path** | `VJepa::forward_step_strict` — pre-attention masking. |
-| **Parity status** | Implemented but strict video parity not yet proven (pending). |
-
-### V-JEPA 2 features
+### V-JEPA（视频）
 
 | | |
 |---|---|
-| **Paper** | [V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning](https://arxiv.org/abs/2506.09985) (Bardes et al., 2025) |
-| **Reference code** | [`facebookresearch/vjepa2`](https://github.com/facebookresearch/vjepa2) |
-| **jepa-rs support** | Not a separate struct. The `VJepa<B>` struct can be configured with V-JEPA 2 features. |
-| **What we take from V-JEPA 2** | **Cosine momentum schedule** for EMA — `CosineMomentumSchedule` in `jepa-core` (`Ema::with_cosine_schedule`). Momentum ramps from base (e.g. 0.996) to 1.0 over training. Also: `MultiBlockMasking` strategy, ViT-Giant/14 preset. |
-| **What we don't implement** | The full V-JEPA 2 training recipe, attentive probing, or the planning/action heads from the paper. |
+| **论文** | [Revisiting Feature Prediction for Learning Visual Representations from Video](https://arxiv.org/abs/2404.08471)（Bardes 等，2024） |
+| **参考代码** | [`facebookresearch/jepa`](https://github.com/facebookresearch/jepa) |
+| **jepa-rs 结构体** | `jepa-vision` 中的 `VJepa<B>`（[`crates/jepa-vision/src/video.rs`](crates/jepa-vision/src/video.rs)） |
+| **功能** | 将 I-JEPA 扩展到视频。ViT 编码器使用 3D RoPE 处理 3D 管块（tubelet，空间 + 时间）。 |
+| **掩码** | `SpatiotemporalMasking`——时空网格中的连续 3D 区域。 |
+| **忠实路径** | `VJepa::forward_step_strict`——注意力前掩码。 |
+| **一致性状态** | 已实现，但严格的视频一致性尚未得到验证（待完成）。 |
 
-### Hierarchical JEPA (H-JEPA) — experimental
-
-| | |
-|---|---|
-| **Paper** | Inspired by [A Path Towards Autonomous Machine Intelligence](https://openreview.net/pdf?id=BZ5a1r-kVsf) (LeCun, 2022) — the original JEPA position paper describes hierarchical prediction as a long-term goal. No standalone H-JEPA paper exists yet. |
-| **jepa-rs struct** | `HierarchicalJepa<B>` in `jepa-world` ([`crates/jepa-world/src/hierarchy.rs`](crates/jepa-world/src/hierarchy.rs)) |
-| **What it does** | Stacks multiple JEPA levels at different temporal strides (e.g. stride 2, 6, 24). Each level has its own encoder and predictor. This is **experimental** — no reference implementation exists. |
-
-### Action-Conditioned World Model — experimental
+### V-JEPA 2 特性
 
 | | |
 |---|---|
-| **Paper** | Draws from both the LeCun position paper and [V-JEPA 2](https://arxiv.org/abs/2506.09985) (planning component). |
-| **jepa-rs structs** | `Action<B>`, `ActionConditionedPredictor<B>` trait, `RandomShootingPlanner` in `jepa-world` ([`crates/jepa-world/src/action.rs`](crates/jepa-world/src/action.rs), [`crates/jepa-world/src/planner.rs`](crates/jepa-world/src/planner.rs)) |
-| **What it does** | Predicts next-state representations given current state + action. Supports random-shooting (CEM) planning. This is **experimental**. |
+| **论文** | [V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning](https://arxiv.org/abs/2506.09985)（Bardes 等，2025） |
+| **参考代码** | [`facebookresearch/vjepa2`](https://github.com/facebookresearch/vjepa2) |
+| **jepa-rs 支持** | 并非独立的结构体。可通过 V-JEPA 2 的特性配置 `VJepa<B>` 结构体。 |
+| **我们从 V-JEPA 2 采用的内容** | 用于 EMA 的**余弦动量调度**——`jepa-core` 中的 `CosineMomentumSchedule`（`Ema::with_cosine_schedule`）。动量在训练过程中从基础值（例如 0.996）逐步升至 1.0。此外还有：`MultiBlockMasking` 策略、ViT-Giant/14 预设。 |
+| **我们未实现的内容** | 论文中完整的 V-JEPA 2 训练配方、注意力探针（attentive probing），或规划/动作头。 |
 
-### C-JEPA (Causal)
+### 分层 JEPA（H-JEPA）——实验性
 
 | | |
 |---|---|
-| **Paper** | [Causal-JEPA: Learning World Models through Object-Level Latent Interventions](https://arxiv.org/abs/2602.11389) (Nam et al., 2025) |
-| **Reference code** | [`galilai-group/cjepa`](https://github.com/galilai-group/cjepa) |
-| **jepa-rs structs** | `ObjectMasking` in `jepa-core`, `SlotAttention<B>` / `SlotEncoder<B>` in `jepa-vision`, `CausalJepaComponents` in `jepa-train`, `ObjectDynamicsPredictor<B>` in `jepa-world` |
-| **What it does** | Object-centric JEPA: masks whole objects (not patches), uses a frozen encoder with slot attention, identity-anchored masked tokens, and joint history + future MSE loss. Enables causal reasoning and efficient CEM planning in object-representation space (~98% token reduction vs patch-based models). |
-| **Masking** | `ObjectMasking` — randomly partitions N object slots into context/target subsets. |
-| **Training** | Frozen encoder (no EMA), only slot attention and predictor are trained. `CausalJepaComponents::forward_step` in `jepa-train`. |
-| **Planning** | `ObjectDynamicsPredictor` + `RandomShootingPlanner` in `jepa-world` for CEM-based MPC in object space. |
+| **论文** | 受 [A Path Towards Autonomous Machine Intelligence](https://openreview.net/pdf?id=BZ5a1r-kVsf)（LeCun，2022）启发——最初的 JEPA 立场论文将分层预测描述为一个长期目标。目前尚无独立的 H-JEPA 论文。 |
+| **jepa-rs 结构体** | `jepa-world` 中的 `HierarchicalJepa<B>`（[`crates/jepa-world/src/hierarchy.rs`](crates/jepa-world/src/hierarchy.rs)） |
+| **功能** | 在不同时间步长（例如步长 2、6、24）上堆叠多个 JEPA 层级。每个层级都有自己的编码器与预测器。这是**实验性**的——不存在参考实现。 |
 
-### What about EB-JEPA?
+### 动作条件世界模型——实验性
 
-[EB-JEPA](https://arxiv.org/abs/2602.03604) (Terver et al., 2026) is a separate lightweight Python library for energy-based JEPA. jepa-rs is **not** an implementation of EB-JEPA. We reference it for comparison only. The energy functions in `jepa-core` (L2, Cosine, SmoothL1) are standard loss formulations, not the EB-JEPA energy framework.
+| | |
+|---|---|
+| **论文** | 借鉴了 LeCun 立场论文与 [V-JEPA 2](https://arxiv.org/abs/2506.09985)（规划组件）。 |
+| **jepa-rs 结构体** | `jepa-world` 中的 `Action<B>`、`ActionConditionedPredictor<B>` trait、`RandomShootingPlanner`（[`crates/jepa-world/src/action.rs`](crates/jepa-world/src/action.rs)、[`crates/jepa-world/src/planner.rs`](crates/jepa-world/src/planner.rs)） |
+| **功能** | 在给定当前状态 + 动作的情况下预测下一状态的表示。支持随机打靶（CEM）规划。这是**实验性**的。 |
 
-### Quick summary
+### C-JEPA（因果）
 
-| Variant | Paper | jepa-rs struct | Status |
+| | |
+|---|---|
+| **论文** | [Causal-JEPA: Learning World Models through Object-Level Latent Interventions](https://arxiv.org/abs/2602.11389)（Nam 等，2025） |
+| **参考代码** | [`galilai-group/cjepa`](https://github.com/galilai-group/cjepa) |
+| **jepa-rs 结构体** | `jepa-core` 中的 `ObjectMasking`、`jepa-vision` 中的 `SlotAttention<B>` / `SlotEncoder<B>`、`jepa-train` 中的 `CausalJepaComponents`、`jepa-world` 中的 `ObjectDynamicsPredictor<B>` |
+| **功能** | 以对象为中心的 JEPA：掩码整个对象（而非图块），使用冻结编码器配合槽位注意力、以身份锚定的被掩码 token，以及联合历史 + 未来的 MSE 损失。可在对象表示空间中实现因果推理与高效的 CEM 规划（相比基于图块的模型减少约 98% 的 token）。 |
+| **掩码** | `ObjectMasking`——将 N 个对象槽位随机划分为上下文/目标子集。 |
+| **训练** | 冻结编码器（无 EMA），仅训练槽位注意力与预测器。`jepa-train` 中的 `CausalJepaComponents::forward_step`。 |
+| **规划** | `jepa-world` 中的 `ObjectDynamicsPredictor` + `RandomShootingPlanner`，用于对象空间中基于 CEM 的 MPC。 |
+
+### EB-JEPA 呢？
+
+[EB-JEPA](https://arxiv.org/abs/2602.03604)（Terver 等，2026）是一个独立的、用于基于能量的 JEPA 的轻量级 Python 库。jepa-rs **不是** EB-JEPA 的实现。我们仅将其作为比较参考。`jepa-core` 中的能量函数（L2、Cosine、SmoothL1）是标准的损失公式，而非 EB-JEPA 的能量框架。
+
+### 快速概览
+
+| 变体 | 论文 | jepa-rs 结构体 | 状态 |
 |---------|-------|----------------|--------|
-| I-JEPA | Assran et al. 2023 | `IJepa<B>` | Strict path implemented, parity verified |
-| V-JEPA | Bardes et al. 2024 | `VJepa<B>` | Strict path implemented, parity pending |
-| V-JEPA 2 | Bardes et al. 2025 | `VJepa<B>` + cosine EMA schedule | Select features only |
-| H-JEPA | LeCun 2022 (position paper) | `HierarchicalJepa<B>` | Experimental, no reference impl |
-| C-JEPA | Nam et al. 2025 | `ObjectMasking`, `SlotAttention`, `CausalJepaComponents`, `ObjectDynamicsPredictor` | Core support implemented |
-| World model | LeCun 2022 + V-JEPA 2 | `ActionConditionedPredictor`, `RandomShootingPlanner` | Experimental |
-| EB-JEPA | Terver et al. 2026 | **Not implemented** | Referenced for comparison only |
+| I-JEPA | Assran et al. 2023 | `IJepa<B>` | 严格路径已实现，一致性已验证 |
+| V-JEPA | Bardes et al. 2024 | `VJepa<B>` | 严格路径已实现，一致性待验证 |
+| V-JEPA 2 | Bardes et al. 2025 | `VJepa<B>` + 余弦 EMA 调度 | 仅选定特性 |
+| H-JEPA | LeCun 2022（立场论文） | `HierarchicalJepa<B>` | 实验性，无参考实现 |
+| C-JEPA | Nam et al. 2025 | `ObjectMasking`、`SlotAttention`、`CausalJepaComponents`、`ObjectDynamicsPredictor` | 核心支持已实现 |
+| 世界模型 | LeCun 2022 + V-JEPA 2 | `ActionConditionedPredictor`、`RandomShootingPlanner` | 实验性 |
+| EB-JEPA | Terver et al. 2026 | **未实现** | 仅作比较参考 |
 
-## References
+## 参考文献
 
-### Papers
+### 论文
 
-| Paper | Focus |
+| 论文 | 重点 |
 |-------|-------|
-| [A Path Towards Autonomous Machine Intelligence](https://openreview.net/pdf?id=BZ5a1r-kVsf) | JEPA position paper — hierarchical world models (LeCun, 2022) |
-| [I-JEPA](https://arxiv.org/abs/2301.08243) | Self-supervised image learning with masked prediction in latent space (Assran et al., CVPR 2023) |
-| [V-JEPA](https://arxiv.org/abs/2404.08471) | Extension to video with spatiotemporal masking (Bardes et al., 2024) |
-| [V-JEPA 2](https://arxiv.org/abs/2506.09985) | Video understanding, prediction, and planning (Bardes et al., 2025) |
-| [C-JEPA](https://arxiv.org/abs/2602.11389) | Object-centric world models via latent interventions (Nam et al., 2025) |
-| [Slot Attention](https://arxiv.org/abs/2006.15055) | Object-centric learning with slot attention (Locatello et al., NeurIPS 2020) |
-| [EB-JEPA](https://arxiv.org/abs/2602.03604) | Lightweight energy-based JEPA library — referenced for comparison (Terver et al., 2026) |
+| [A Path Towards Autonomous Machine Intelligence](https://openreview.net/pdf?id=BZ5a1r-kVsf) | JEPA 立场论文——分层世界模型（LeCun，2022） |
+| [I-JEPA](https://arxiv.org/abs/2301.08243) | 在潜空间中进行掩码预测的自监督图像学习（Assran 等，CVPR 2023） |
+| [V-JEPA](https://arxiv.org/abs/2404.08471) | 通过时空掩码扩展到视频（Bardes 等，2024） |
+| [V-JEPA 2](https://arxiv.org/abs/2506.09985) | 视频理解、预测与规划（Bardes 等，2025） |
+| [C-JEPA](https://arxiv.org/abs/2602.11389) | 通过潜变量干预实现以对象为中心的世界模型（Nam 等，2025） |
+| [Slot Attention](https://arxiv.org/abs/2006.15055) | 使用槽位注意力的以对象为中心的学习（Locatello 等，NeurIPS 2020） |
+| [EB-JEPA](https://arxiv.org/abs/2602.03604) | 轻量级基于能量的 JEPA 库——仅作比较参考（Terver 等，2026） |
 
-### Official reference implementations
+### 官方参考实现
 
-| Repo | Models | Relationship to jepa-rs |
+| 仓库 | 模型 | 与 jepa-rs 的关系 |
 |------|--------|------------------------|
-| [`facebookresearch/ijepa`](https://github.com/facebookresearch/ijepa) | I-JEPA (archived) | Primary reference for `IJepa<B>` and key remapping |
-| [`facebookresearch/jepa`](https://github.com/facebookresearch/jepa) | V-JEPA | Primary reference for `VJepa<B>` |
-| [`facebookresearch/vjepa2`](https://github.com/facebookresearch/vjepa2) | V-JEPA 2 | Reference for cosine EMA schedule, ViT-G config |
-| [`galilai-group/cjepa`](https://github.com/galilai-group/cjepa) | C-JEPA | Primary reference for `ObjectMasking`, `SlotAttention`, `CausalJepaComponents` |
-| [`facebookresearch/eb_jepa`](https://github.com/facebookresearch/eb_jepa) | EB-JEPA tutorial | Not implemented — comparison only |
+| [`facebookresearch/ijepa`](https://github.com/facebookresearch/ijepa) | I-JEPA（已归档） | `IJepa<B>` 与键映射的主要参考 |
+| [`facebookresearch/jepa`](https://github.com/facebookresearch/jepa) | V-JEPA | `VJepa<B>` 的主要参考 |
+| [`facebookresearch/vjepa2`](https://github.com/facebookresearch/vjepa2) | V-JEPA 2 | 余弦 EMA 调度与 ViT-G 配置的参考 |
+| [`galilai-group/cjepa`](https://github.com/galilai-group/cjepa) | C-JEPA | `ObjectMasking`、`SlotAttention`、`CausalJepaComponents` 的主要参考 |
+| [`facebookresearch/eb_jepa`](https://github.com/facebookresearch/eb_jepa) | EB-JEPA 教程 | 未实现——仅作比较 |
 
-## Contributing
+## 贡献
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines.
+指南参见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
-## License
+## 许可证
 
-MIT License. See [LICENSE](./LICENSE) for details.
+MIT 许可证。详情参见 [LICENSE](./LICENSE)。
 
 ---
 
 <p align="center">
-  <sub>Built with <a href="https://burn.dev">burn</a> and <a href="https://github.com/sonos/tract">tract</a></sub>
+  <sub>使用 <a href="https://burn.dev">burn</a> 与 <a href="https://github.com/sonos/tract">tract</a> 构建</sub>
 </p>

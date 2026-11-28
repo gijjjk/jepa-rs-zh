@@ -1,36 +1,33 @@
-//! Energy functions for measuring representation compatibility.
+//! 用于度量表示相容性的能量函数。
 //!
-//! In JEPA, the **energy function** `E` is the primary training signal. It
-//! measures the distance between the predictor's output ŝ_y and the target
-//! encoder's output s_y. Lower energy indicates a better prediction:
+//! 在 JEPA 中，**能量函数（energy function）** `E` 是主要训练信号。它
+//! 度量预测器输出 ŝ_y 与目标编码器输出 s_y 之间的距离。能量越低表示预测越好：
 //!
 //! ```text
 //! E(s_x, s_y) = d(Predictor(s_x), s_y)
 //! ```
 //!
-//! The choice of distance function `d` controls the geometry of the learned
-//! representation space. Three implementations are provided:
+//! 距离函数 `d` 的选择决定了所学表示空间的几何结构。共提供三种实现：
 //!
-//! | Type | Formula | Use case |
+//! | 类型 | 公式 | 适用场景 |
 //! |------|---------|----------|
-//! | [`L2Energy`] | `(1/N) Σ (ŝ − s)²` | I-JEPA, V-JEPA (default) |
-//! | [`CosineEnergy`] | `1 − cos(ŝ, s)` | Direction-sensitive matching |
-//! | [`SmoothL1Energy`] | Huber loss (β) | Outlier-robust training |
+//! | [`L2Energy`] | `(1/N) Σ (ŝ − s)²` | I-JEPA、V-JEPA（默认） |
+//! | [`CosineEnergy`] | `1 − cos(ŝ, s)` | 对方向敏感的匹配 |
+//! | [`SmoothL1Energy`] | Huber 损失（β） | 抗离群值训练 |
 //!
-//! Reference: Assran et al. (2023), §3.1 — "the loss is the average L2
-//! distance between predicted and target patch-level representations."
+//! 参考：Assran 等（2023），§3.1——“损失即预测与目标图块级表示之间的
+//! 平均 L2 距离。”
 
 use burn::tensor::{backend::Backend, Tensor};
 
 use crate::types::{Energy, Representation};
 
-/// Trait for energy functions.
+/// 能量函数的 trait。
 ///
-/// An energy function measures how compatible two representations are.
-/// In JEPA training, this is the primary loss signal: the model learns
-/// to minimize the energy between predicted and actual target representations.
+/// 能量函数度量两个表示的相容程度。在 JEPA 训练中，它是主要损失信号：
+/// 模型学习最小化预测目标表示与实际目标表示之间的能量。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_core::energy::{EnergyFn, L2Energy};
@@ -49,25 +46,24 @@ use crate::types::{Energy, Representation};
 /// assert!(val >= 0.0);
 /// ```
 pub trait EnergyFn<B: Backend> {
-    /// Compute energy (distance) between predicted and actual representations.
+    /// 计算预测表示与实际表示之间的能量（距离）。
     ///
-    /// Lower energy = better prediction = more compatible pair.
+    /// 能量越低 = 预测越好 = 配对越相容。
     ///
-    /// # Arguments
-    /// * `predicted` - Representation predicted by the predictor. Shape: `[batch, seq_len, embed_dim]`
-    /// * `actual` - Actual target representation from the target encoder. Shape: `[batch, seq_len, embed_dim]`
+    /// # 参数
+    /// * `predicted` - 预测器给出的表示。形状：`[batch, seq_len, embed_dim]`
+    /// * `actual` - 目标编码器给出的实际目标表示。形状：`[batch, seq_len, embed_dim]`
     fn compute(&self, predicted: &Representation<B>, actual: &Representation<B>) -> Energy<B>;
 }
 
-/// L2 (mean squared error) energy in representation space.
+/// 表示空间中的 L2（均方误差）能量。
 ///
 /// ```text
 /// E_L2 = (1 / N) Σᵢ (ŝᵢ − sᵢ)²
 /// ```
 ///
-/// where N = batch × seq_len × embed_dim. This is the default energy
-/// function in both I-JEPA (Assran et al., 2023) and V-JEPA (Bardes
-/// et al., 2024).
+/// 其中 N = batch × seq_len × embed_dim。这是 I-JEPA（Assran 等，2023）
+/// 与 V-JEPA（Bardes 等，2024）中的默认能量函数。
 #[derive(Debug, Clone, Copy)]
 pub struct L2Energy;
 
@@ -82,7 +78,7 @@ impl<B: Backend> EnergyFn<B> for L2Energy {
     }
 }
 
-/// Cosine distance energy.
+/// 余弦距离能量。
 ///
 /// ```text
 /// E_cos = 1 − (1/T) Σₜ cos(ŝₜ, sₜ)
@@ -90,14 +86,14 @@ impl<B: Backend> EnergyFn<B> for L2Energy {
 /// cos(a, b) = (a · b) / (‖a‖ · ‖b‖ + ε)
 /// ```
 ///
-/// Identical representations yield energy ≈ 0; orthogonal yield ≈ 1;
-/// antiparallel yield ≈ 2. Useful when only direction matters, not magnitude.
+/// 相同的表示产生能量 ≈ 0；正交的表示产生 ≈ 1；
+/// 反平行的表示产生 ≈ 2。当只关心方向而不关心模长时适用。
 #[derive(Debug, Clone, Copy)]
 pub struct CosineEnergy;
 
 impl<B: Backend> EnergyFn<B> for CosineEnergy {
     fn compute(&self, predicted: &Representation<B>, actual: &Representation<B>) -> Energy<B> {
-        // Flatten to [batch * seq_len, embed_dim] for per-token cosine similarity
+        // 展平为 [batch * seq_len, embed_dim]，以便逐 token 计算余弦相似度
         let [batch, seq_len, embed_dim] = predicted.embeddings.dims();
         let p = predicted
             .embeddings
@@ -108,18 +104,18 @@ impl<B: Backend> EnergyFn<B> for CosineEnergy {
             .clone()
             .reshape([batch * seq_len, embed_dim]);
 
-        // dot product along embed_dim
+        // 沿 embed_dim 做点积
         let dot = (p.clone() * a.clone()).sum_dim(1);
 
-        // norms
+        // 范数
         let norm_p = (p.clone() * p).sum_dim(1).sqrt();
         let norm_a = (a.clone() * a).sum_dim(1).sqrt();
 
-        // cosine similarity with eps for numerical stability
+        // 计算余弦相似度，加入 eps 以保证数值稳定性
         let eps: f64 = 1e-8;
         let cos_sim = dot / (norm_p * norm_a + eps);
 
-        // energy = 1 - mean(cos_sim)
+        // 能量 = 1 - mean(cos_sim)
         let one: Tensor<B, 1> = Tensor::ones([1], &cos_sim.device());
         let energy_value = one - cos_sim.mean().unsqueeze();
 
@@ -129,7 +125,7 @@ impl<B: Backend> EnergyFn<B> for CosineEnergy {
     }
 }
 
-/// Smooth L1 (Huber) energy.
+/// 平滑 L1（Huber）能量。
 ///
 /// ```text
 ///              ⎧ 0.5 · δ² / β    if |δ| < β
@@ -137,16 +133,16 @@ impl<B: Backend> EnergyFn<B> for CosineEnergy {
 ///              ⎩ |δ| − 0.5 · β   otherwise
 /// ```
 ///
-/// Transitions from quadratic (L2) to linear (L1) at `|δ| = β`,
-/// providing outlier robustness while keeping smooth gradients near zero.
+/// 在 `|δ| = β` 处由二次（L2）过渡到线性（L1），
+/// 在零附近保持平滑梯度的同时具备抗离群值能力。
 #[derive(Debug, Clone, Copy)]
 pub struct SmoothL1Energy {
-    /// Transition threshold between L2 and L1 regimes.
+    /// L2 与 L1 分段之间的切换阈值。
     pub beta: f64,
 }
 
 impl SmoothL1Energy {
-    /// Create a new SmoothL1Energy with the given beta threshold.
+    /// 使用给定的 beta 阈值创建新的 SmoothL1Energy。
     pub fn new(beta: f64) -> Self {
         Self { beta }
     }
@@ -160,12 +156,12 @@ impl<B: Backend> EnergyFn<B> for SmoothL1Energy {
         let beta_tensor: Tensor<B, 3> =
             Tensor::full(abs_diff.dims(), self.beta, &abs_diff.device());
 
-        // Where |diff| < beta: 0.5 * diff^2 / beta
-        // Where |diff| >= beta: |diff| - 0.5 * beta
+        // 当 |diff| < beta 时：0.5 * diff^2 / beta
+        // 当 |diff| >= beta 时：|diff| - 0.5 * beta
         let quadratic = abs_diff.clone() * abs_diff.clone() * 0.5 / self.beta;
         let linear = abs_diff.clone() - 0.5 * self.beta;
 
-        // mask: 1.0 where abs_diff < beta, 0.0 otherwise
+        // 掩码：abs_diff < beta 处为 1.0，否则为 0.0
         let mask = abs_diff.lower(beta_tensor).float();
         let one_minus_mask = mask.clone().neg() + 1.0;
 
@@ -245,7 +241,7 @@ mod tests {
 
     #[test]
     fn test_cosine_energy_orthogonal_is_near_one() {
-        // Two 2D vectors that are orthogonal: [1, 0] and [0, 1]
+        // 两个正交的二维向量：[1, 0] 与 [0, 1]
         let a = make_repr(&[1.0, 0.0], [1, 1, 2]);
         let b = make_repr(&[0.0, 1.0], [1, 1, 2]);
         let energy = CosineEnergy.compute(&a, &b);
@@ -276,11 +272,11 @@ mod tests {
         assert!(val >= 0.0, "expected non-negative, got {val}");
     }
 
-    // --- Edge-case tests ---
+    // --- 边界情况测试 ---
 
     #[test]
     fn test_cosine_energy_with_near_zero_vectors() {
-        // Very small vectors — tests numerical stability of eps guard
+        // 极小的向量——测试 eps 保护的数值稳定性
         let a = make_repr(&[1e-7, 1e-7, 1e-7, 1e-7], [1, 1, 4]);
         let b = make_repr(&[1e-7, 1e-7, 1e-7, 1e-7], [1, 1, 4]);
         let energy = CosineEnergy.compute(&a, &b);
@@ -293,7 +289,7 @@ mod tests {
 
     #[test]
     fn test_cosine_energy_antiparallel_is_near_two() {
-        // Opposite-direction vectors: cosine = -1, energy = 1 - (-1) = 2
+        // 方向相反的向量：cosine = -1，energy = 1 - (-1) = 2
         let a = make_repr(&[1.0, 0.0], [1, 1, 2]);
         let b = make_repr(&[-1.0, 0.0], [1, 1, 2]);
         let energy = CosineEnergy.compute(&a, &b);
@@ -306,25 +302,25 @@ mod tests {
 
     #[test]
     fn test_smooth_l1_small_differences_are_quadratic() {
-        // For |diff| < beta, SmoothL1 behaves like 0.5 * diff^2 / beta
+        // 当 |diff| < beta 时，SmoothL1 表现为 0.5 * diff^2 / beta
         let beta = 2.0;
         let a = make_repr(&[0.0; 4], [1, 1, 4]);
         let b = make_repr(&[0.5; 4], [1, 1, 4]); // diff = 0.5 < beta
         let energy = SmoothL1Energy::new(beta).compute(&a, &b);
         let val: f32 = energy.value.into_scalar().elem();
-        // Expected: 0.5 * 0.5^2 / 2.0 = 0.0625
+        // 期望值：0.5 * 0.5^2 / 2.0 = 0.0625
         assert!((val - 0.0625).abs() < 1e-4, "expected ~0.0625, got {val}");
     }
 
     #[test]
     fn test_smooth_l1_large_differences_are_linear() {
-        // For |diff| >= beta, SmoothL1 behaves like |diff| - 0.5 * beta
+        // 当 |diff| >= beta 时，SmoothL1 表现为 |diff| - 0.5 * beta
         let beta = 0.1;
         let a = make_repr(&[0.0; 4], [1, 1, 4]);
         let b = make_repr(&[5.0; 4], [1, 1, 4]); // diff = 5.0 >> beta
         let energy = SmoothL1Energy::new(beta).compute(&a, &b);
         let val: f32 = energy.value.into_scalar().elem();
-        // Expected: 5.0 - 0.5 * 0.1 = 4.95
+        // 期望值：5.0 - 0.5 * 0.1 = 4.95
         assert!((val - 4.95).abs() < 1e-3, "expected ~4.95, got {val}");
     }
 
@@ -341,7 +337,7 @@ mod tests {
         assert!(val > 0.0);
     }
 
-    // --- Property-based tests ---
+    // --- 属性测试 ---
 
     proptest! {
         #[test]

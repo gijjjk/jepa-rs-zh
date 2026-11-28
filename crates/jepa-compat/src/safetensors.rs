@@ -1,18 +1,17 @@
-//! Load model weights from SafeTensors files.
+//! 从 SafeTensors 文件加载模型权重。
 //!
-//! [SafeTensors](https://huggingface.co/docs/safetensors) is the recommended
-//! serialization format for PyTorch / HuggingFace model checkpoints. This
-//! module reads `.safetensors` files, applies optional key remapping (via
-//! [`crate::keymap`]), and returns burn-compatible tensors ready for loading
-//! into jepa-rs models.
+//! [SafeTensors](https://huggingface.co/docs/safetensors) 是 PyTorch /
+//! HuggingFace 模型检查点推荐的序列化（serialization）格式。本模块读取 `.safetensors`
+//! 文件，应用可选的键重映射（通过 [`crate::keymap`]），并返回可直接
+//! 加载到 jepa-rs 模型的 burn 兼容张量。
 //!
-//! ## Supported dtypes
+//! ## 支持的 dtype
 //!
-//! | SafeTensors dtype | Conversion |
+//! | SafeTensors dtype | 转换 |
 //! |-------------------|------------|
-//! | `F32` | Direct mapping |
-//! | `F16` | Widened to f32 via `half` crate |
-//! | `BF16` | Widened to f32 via `half` crate |
+//! | `F32` | 直接映射 |
+//! | `F16` | 通过 `half` crate 拓宽为 f32 |
+//! | `BF16` | 通过 `half` crate 拓宽为 f32 |
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -22,26 +21,26 @@ use burn::tensor::{Tensor, TensorData};
 
 use crate::keymap::KeyMapping;
 
-/// Errors from safetensors loading.
+/// safetensors 加载产生的错误。
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
-    /// Failed to read the safetensors file from disk.
+    /// 从磁盘读取 safetensors 文件失败。
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 
-    /// Failed to parse the safetensors format.
+    /// 解析 safetensors 格式失败。
     #[error("safetensors parse error: {0}")]
     Parse(String),
 
-    /// Unsupported tensor dtype in the checkpoint.
+    /// 检查点中不受支持的张量 dtype。
     #[error("unsupported dtype: {0:?}")]
     UnsupportedDtype(safetensors::Dtype),
 
-    /// A required key was not found in the checkpoint.
+    /// 检查点中未找到所需的键。
     #[error("missing key in checkpoint: {0}")]
     MissingKey(String),
 
-    /// Shape mismatch between checkpoint tensor and model parameter.
+    /// 检查点张量与模型参数之间的形状不匹配。
     #[error("shape mismatch for {key}: checkpoint {checkpoint_shape:?} vs model {model_shape:?}")]
     ShapeMismatch {
         key: String,
@@ -50,9 +49,9 @@ pub enum LoadError {
     },
 }
 
-/// A loaded tensor with its metadata.
+/// 带有元数据的已加载张量。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_compat::safetensors::LoadedTensor;
@@ -72,48 +71,48 @@ pub enum LoadError {
 /// ```
 #[derive(Debug, Clone)]
 pub struct LoadedTensor {
-    /// The tensor data as f32 values.
+    /// 以 f32 值表示的张量数据。
     pub data: Vec<f32>,
-    /// The shape of the tensor.
+    /// 张量的形状。
     pub shape: Vec<usize>,
-    /// The original key in the safetensors file.
+    /// safetensors 文件中的原始键。
     pub original_key: String,
-    /// The mapped burn parameter name.
+    /// 映射后的 burn 参数名。
     pub burn_key: String,
 }
 
 impl LoadedTensor {
-    /// Convert to a burn TensorData.
+    /// 转换为 burn TensorData。
     pub fn to_tensor_data(&self) -> TensorData {
         TensorData::new(self.data.clone(), self.shape.clone())
     }
 
-    /// Convert to a burn Tensor on the given device.
+    /// 在给定设备上转换为 burn 张量。
     ///
-    /// # Type Parameters
-    /// * `B` - The burn backend
-    /// * `D` - The number of dimensions
+    /// # 类型参数
+    /// * `B` - burn 后端
+    /// * `D` - 维度数量
     pub fn to_tensor<B: Backend, const D: usize>(&self, device: &B::Device) -> Tensor<B, D> {
         Tensor::from_data(self.to_tensor_data(), device)
     }
 }
 
-/// A collection of loaded tensors from a checkpoint.
+/// 从检查点加载的张量集合。
 #[derive(Debug, Clone)]
 pub struct Checkpoint {
-    /// All loaded tensors, keyed by their burn parameter name.
+    /// 所有已加载张量，以其 burn 参数名为键。
     pub tensors: HashMap<String, LoadedTensor>,
-    /// Keys from the checkpoint that were not mapped.
+    /// 检查点中未被映射的键。
     pub unmapped_keys: Vec<String>,
 }
 
 impl Checkpoint {
-    /// Get a tensor by its burn parameter name.
+    /// 按 burn 参数名获取张量。
     pub fn get(&self, burn_key: &str) -> Option<&LoadedTensor> {
         self.tensors.get(burn_key)
     }
 
-    /// Get a tensor as a burn Tensor, or return an error if missing.
+    /// 以 burn 张量形式获取张量，若缺失则返回错误。
     pub fn get_tensor<B: Backend, const D: usize>(
         &self,
         burn_key: &str,
@@ -125,7 +124,7 @@ impl Checkpoint {
             .ok_or_else(|| LoadError::MissingKey(burn_key.to_string()))
     }
 
-    /// Validate that all expected keys are present and shapes match.
+    /// 校验所有预期键均存在且形状匹配。
     pub fn validate_shapes(&self, expected: &HashMap<String, Vec<usize>>) -> Result<(), LoadError> {
         for (key, expected_shape) in expected {
             match self.tensors.get(key) {
@@ -144,33 +143,33 @@ impl Checkpoint {
         Ok(())
     }
 
-    /// Get all burn parameter names.
+    /// 获取所有 burn 参数名。
     pub fn keys(&self) -> Vec<&str> {
         self.tensors.keys().map(|k| k.as_str()).collect()
     }
 
-    /// Number of loaded tensors.
+    /// 已加载张量的数量。
     pub fn len(&self) -> usize {
         self.tensors.len()
     }
 
-    /// Whether no tensors were loaded.
+    /// 是否未加载任何张量。
     pub fn is_empty(&self) -> bool {
         self.tensors.is_empty()
     }
 }
 
-/// Load a safetensors checkpoint from a file path.
+/// 从文件路径加载 safetensors 检查点。
 ///
-/// Reads the safetensors file, converts all tensors to f32, and maps
-/// keys according to the provided key mappings.
+/// 读取 safetensors 文件，将所有张量转换为 f32，并根据提供的键映射
+/// 映射键。
 ///
-/// # Arguments
-/// * `path` - Path to the `.safetensors` file
-/// * `mappings` - Key mapping rules from [`crate::keymap`]
+/// # 参数
+/// * `path` - `.safetensors` 文件路径
+/// * `mappings` - 来自 [`crate::keymap`] 的键映射规则
 ///
-/// # Returns
-/// A [`Checkpoint`] containing all mapped tensors and a list of unmapped keys.
+/// # 返回
+/// 包含所有已映射张量及未映射键列表的 [`Checkpoint`]。
 pub fn load_checkpoint(
     path: impl AsRef<Path>,
     mappings: &[KeyMapping],
@@ -179,20 +178,19 @@ pub fn load_checkpoint(
     load_checkpoint_from_bytes(&data, mappings)
 }
 
-/// Load every tensor from a safetensors checkpoint without key remapping.
+/// 从 safetensors 检查点加载所有张量，不进行键重映射。
 ///
-/// The returned checkpoint preserves the original safetensors names as both
-/// `original_key` and `burn_key`, which is useful for burn-native checkpoints
-/// and tensor datasets.
+/// 返回的检查点将原始 safetensors 名称同时保留为 `original_key` 和
+/// `burn_key`，这对于 burn 原生检查点和张量数据集很有用。
 pub fn load_raw_checkpoint(path: impl AsRef<Path>) -> Result<Checkpoint, LoadError> {
     let data = std::fs::read(path)?;
     load_raw_checkpoint_from_bytes(&data)
 }
 
-/// Load a safetensors checkpoint from raw bytes.
+/// 从原始字节加载 safetensors 检查点。
 ///
-/// This is the core loading function. It parses the safetensors format,
-/// converts tensors to f32, and applies key mappings.
+/// 这是核心加载函数。它解析 safetensors 格式，将张量转换为 f32，
+/// 并应用键映射。
 pub fn load_checkpoint_from_bytes(
     data: &[u8],
     mappings: &[KeyMapping],
@@ -233,7 +231,7 @@ pub fn load_checkpoint_from_bytes(
     })
 }
 
-/// Load every tensor from raw safetensors bytes without applying key remapping.
+/// 从原始 safetensors 字节加载所有张量，不应用键重映射。
 pub fn load_raw_checkpoint_from_bytes(data: &[u8]) -> Result<Checkpoint, LoadError> {
     let st =
         safetensors::SafeTensors::deserialize(data).map_err(|e| LoadError::Parse(e.to_string()))?;
@@ -262,7 +260,7 @@ pub fn load_raw_checkpoint_from_bytes(data: &[u8]) -> Result<Checkpoint, LoadErr
     })
 }
 
-/// Convert raw tensor bytes to f32 values based on dtype.
+/// 根据 dtype 将原始张量字节转换为 f32 值。
 fn convert_to_f32(dtype: safetensors::Dtype, data: &[u8]) -> Result<Vec<f32>, LoadError> {
     match dtype {
         safetensors::Dtype::F32 => {
@@ -296,15 +294,15 @@ fn convert_to_f32(dtype: safetensors::Dtype, data: &[u8]) -> Result<Vec<f32>, Lo
     }
 }
 
-/// Create a minimal safetensors file in memory for testing.
+/// 在内存中创建用于测试的最小 safetensors 文件。
 ///
-/// This is useful for unit tests that need to verify the loading pipeline
-/// without requiring actual model checkpoint files.
+/// 这对于需要验证加载流水线而无需实际模型检查点文件的单元测试
+/// 很有用。
 #[cfg(test)]
 fn create_test_safetensors(tensors: &[(&str, &[usize], &[f32])]) -> Vec<u8> {
     use std::collections::BTreeMap;
 
-    // Build the metadata header
+    // 构建元数据头
     let mut header = BTreeMap::new();
     let mut data_buf = Vec::new();
 
@@ -523,7 +521,7 @@ mod tests {
     #[test]
     fn test_load_checkpoint_empty_mappings() {
         let data = create_test_safetensors(&[("norm.weight", &[4], &[1.0f32; 4])]);
-        // With empty mappings, all keys should be unmapped
+        // 映射为空时，所有键都应未映射
         let ckpt = load_checkpoint_from_bytes(&data, &[]).unwrap();
         assert!(ckpt.is_empty());
         assert_eq!(ckpt.unmapped_keys.len(), 1);

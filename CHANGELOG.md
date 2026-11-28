@@ -1,67 +1,67 @@
-# Changelog
+# 变更日志
 
-All notable changes to this project will be documented in this file.
+本项目所有值得注意的变更都记录在此文件中。
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，
+并且本项目遵循[语义化版本](https://semver.org/spec/v2.0.0.html)。
 
-## [Unreleased]
+## [未发布]
 
-### Changed
-- **jepa-web**: Browser-session creation now validates config invariants, inference rejects shape mismatches explicitly, and the step API refuses calls past the configured total step count
-- README, CONTRIBUTING, and `CLAUDE.md` now describe the real 7-crate workspace, current browser-demo status, and the added operator runbooks
-- **jepa-core**: `Representation::gather` now uses indexed selection and preserves representation masks instead of dropping them silently
-- **jepa-train**: `JepaComponents::forward_step` now validates generated masks and passes real target indices to predictors
-- **jepa-train**: Generic `JepaComponents::forward_step` docs now explicitly call out its approximate masking semantics and point callers to strict vision helpers
-- **jepa-vision**: `TransformerPredictor` now conditions prediction tokens on target positions instead of ignoring them
-- **jepa-compat**: ONNX support now parses real `ModelProto` files and loads initializers into the checkpoint abstraction
-- `scripts/run_parity_suite.sh` now runs every checked-in strict image fixture by default and can target a single fixture or fixture directory explicitly
-- Documentation and agent context files now describe the project as alpha and explicitly call out the current trainer and ONNX limitations
-- Added in-repo planning docs for production gaps, milestone roadmap, and implementation work packages
+### 变更
+- **jepa-web**：浏览器会话创建现在会校验配置不变量，推理会显式拒绝形状不匹配，step API 会拒绝超出已配置总步数的调用
+- README、CONTRIBUTING 和 `CLAUDE.md` 现在描述真实的 7 个 crate 工作区、当前浏览器演示状态以及新增的运维操作手册
+- **jepa-core**：`Representation::gather` 现在使用索引选择，并保留表示掩码，而不是静默丢弃它们
+- **jepa-train**：`JepaComponents::forward_step` 现在会校验生成的掩码，并将真实的目标索引传给预测器
+- **jepa-train**：通用 `JepaComponents::forward_step` 文档现在明确指出其近似的掩码语义，并指引调用方使用严格的视觉辅助函数
+- **jepa-vision**：`TransformerPredictor` 现在让预测 token 以目标位置为条件，而不是忽略它们
+- **jepa-compat**：ONNX 支持现在会解析真实的 `ModelProto` 文件，并将初始化器加载到检查点抽象中
+- `scripts/run_parity_suite.sh` 现在默认运行每个已签入的严格图像夹具，并可显式指定单个夹具或夹具目录
+- 文档与 agent 上下文文件现在将项目描述为 alpha 阶段，并明确指出当前训练器与 ONNX 的局限
+- 新增仓库内规划文档，涵盖生产差距、里程碑路线图与实现工作包
 
-### Added
-- **jepa-core**: `ObjectMasking` strategy for masking whole object slots instead of spatial patches (C-JEPA support)
-- **jepa-vision**: `SlotAttention<B>` module with GRU-based iterative slot refinement and `SlotEncoder<B>` composing a frozen ViT backbone with slot attention
-- **jepa-train**: `CausalJepaComponents` training loop for C-JEPA — frozen encoder, object-level masking with identity anchoring, joint history + future MSE loss
-- **jepa-world**: `ObjectDynamicsPredictor<B>` transformer-based dynamics predictor for CEM planning in object-representation space
-- **jepa-compat**: `CJepa` variant in `ModelFamily` registry enum
-- **jepa**: `--masking object` CLI flag and `--family cjepa` model filter for C-JEPA workflows
-- **jepa**: CLI binary with 6 subcommands (`models`, `inspect`, `checkpoint`, `train`, `encode`, `tui`)
-- **jepa**: Interactive TUI dashboard with 6 tabs (Dashboard, Models, Training, Inference, Checkpoint, About) using ratatui and Catppuccin Mocha theme
-- **jepa-vision**: Strict masked image and video forward paths with no-leakage regression coverage
-- **jepa-vision**: Criterion coverage for strict `IJepa::forward_step_strict` in the maintained vision benchmark surface
-- **jepa-world**: `try_new`, `try_push`, `try_total_cost`, and `try_plan` runtime-validation helpers for caller-triggerable failure modes
-- **jepa-compat**: Parser-backed ONNX metadata inspection and initializer loading
-- Two additional canonical Python-exported strict I-JEPA image fixtures covering non-square grids and RGB asymmetric patches
-- External-facing operations, release-candidate, and performance-budget runbooks under `docs/`
-- Fuzz targets for masking, gather, energy, and checkpoint parsing
-- Coverage, fuzz, and benchmark-smoke CI jobs
-- ADR-0001 for strict masked encoder semantics
-- Quality-gate and release-process runbooks under `docs/`
-- Architecture, roadmap, and production-gap runbooks under `docs/`
-- **jepa-core**: Core traits (`Encoder`, `Predictor`, `EnergyFn`, `MaskingStrategy`, `CollapseRegularizer`) — RFC-001 through RFC-007
-- **jepa-core**: Energy functions: `L2Energy`, `CosineEnergy`, `SmoothL1Energy` — RFC-004
-- **jepa-core**: Masking strategies: `BlockMasking`, `SpatiotemporalMasking`, `MultiBlockMasking` — RFC-005
-- **jepa-core**: Collapse prevention: `VICReg`, `BarlowTwins` — RFC-006
-- **jepa-core**: EMA with `CosineMomentumSchedule` for target encoder updates — RFC-007
-- **jepa-core**: `JepaConfig` builder with validation and presets
-- **jepa-vision**: `VitEncoder` with `TransformerBlock`, `MHSA`, `MLP` — RFC-002
-- **jepa-vision**: `PatchEmbedding` for image patchification — RFC-002
-- **jepa-vision**: `RotaryPositionEncoding2D` for spatial awareness — RFC-002
-- **jepa-vision**: `TransformerPredictor` and `IJepa` model — RFC-003
-- **jepa-vision**: `VitVideoEncoder`, `TubeletEmbedding`, 3D RoPE, `VJepa` — RFC-003
-- **jepa-world**: `Action`, `ActionConditionedPredictor` trait — RFC-009
-- **jepa-world**: `WorldModel`, `RandomShootingPlanner` (CEM), `L2Cost` — RFC-009
-- **jepa-world**: `HierarchicalJepa` (H-JEPA) — RFC-010
-- **jepa-world**: `ShortTermMemory` ring buffer — RFC-010
-- **jepa-train**: `JepaComponents` forward step orchestration — RFC-008
-- **jepa-train**: `WarmupCosineSchedule` learning rate scheduler — RFC-008
-- **jepa-train**: `CheckpointMeta` serialization — RFC-008
-- **jepa-train**: `TrainConfig`, `TrainMetrics`, `TrainStepOutput` — RFC-008
-- **jepa-compat**: Safetensors checkpoint loading and conversion — RFC-011
-- **jepa-compat**: I-JEPA/V-JEPA key mapping patterns — RFC-011
-- CI workflow with check, test, clippy, fmt, and doc jobs
-- 365 unit/integration tests + doc tests across all crates
-- Property-based tests with proptest for numerical invariants
-- Criterion benchmarks for core and vision crates
-- 3 runnable examples (I-JEPA demo, training loop, world model planning)
+### 新增
+- **jepa-core**：`ObjectMasking` 策略，用于掩码整个对象槽位而非空间图块（支持 C-JEPA）
+- **jepa-vision**：`SlotAttention<B>` 模块，采用基于 GRU 的迭代槽位细化；以及 `SlotEncoder<B>`，将冻结的 ViT 骨干与槽位注意力组合起来
+- **jepa-train**：面向 C-JEPA 的 `CausalJepaComponents` 训练循环 — 冻结编码器、带身份锚定的对象级掩码、联合历史 + 未来 MSE 损失
+- **jepa-world**：`ObjectDynamicsPredictor<B>`，基于 Transformer 的动力学预测器，用于对象表示空间中的 CEM 规划
+- **jepa-compat**：`ModelFamily` 注册表枚举中的 `CJepa` 变体
+- **jepa**：用于 C-JEPA 工作流的 `--masking object` CLI 标志与 `--family cjepa` 模型过滤器
+- **jepa**：包含 6 个子命令的 CLI 二进制（`models`、`inspect`、`checkpoint`、`train`、`encode`、`tui`）
+- **jepa**：交互式 TUI 仪表盘，包含 6 个标签页（Dashboard、Models、Training、Inference、Checkpoint、About），使用 ratatui 与 Catppuccin Mocha 主题
+- **jepa-vision**：严格的掩码图像与视频前向传播路径，并带有无泄漏回归覆盖
+- **jepa-vision**：在维护的视觉基准测试面中，为严格的 `IJepa::forward_step_strict` 提供 Criterion 覆盖
+- **jepa-world**：面向调用方可触发失败模式的 `try_new`、`try_push`、`try_total_cost` 与 `try_plan` 运行时校验辅助函数
+- **jepa-compat**：基于解析器的 ONNX 元数据检查与初始化器加载
+- 两个额外的、由 Python 导出的规范化严格 I-JEPA 图像夹具，覆盖非方形网格与 RGB 非对称图块
+- `docs/` 下面向外部的运维、候选发布与性能预算操作手册
+- 针对掩码、gather、能量与检查点解析的模糊测试目标
+- 覆盖率、模糊测试与基准测试冒烟的持续集成（CI）任务
+- 针对严格掩码编码器语义的 ADR-0001
+- `docs/` 下的质量门与发布流程操作手册
+- `docs/` 下的架构、路线图与生产差距操作手册
+- **jepa-core**：核心 trait（`Encoder`、`Predictor`、`EnergyFn`、`MaskingStrategy`、`CollapseRegularizer`）— RFC-001 至 RFC-007
+- **jepa-core**：能量函数：`L2Energy`、`CosineEnergy`、`SmoothL1Energy` — RFC-004
+- **jepa-core**：掩码策略：`BlockMasking`、`SpatiotemporalMasking`、`MultiBlockMasking` — RFC-005
+- **jepa-core**：坍缩预防：`VICReg`、`BarlowTwins` — RFC-006
+- **jepa-core**：使用 `CosineMomentumSchedule` 的 EMA，用于目标编码器更新 — RFC-007
+- **jepa-core**：带校验与预设的 `JepaConfig` 构建器
+- **jepa-vision**：包含 `TransformerBlock`、`MHSA`、`MLP` 的 `VitEncoder` — RFC-002
+- **jepa-vision**：用于图像图块化的 `PatchEmbedding` — RFC-002
+- **jepa-vision**：用于空间感知的 `RotaryPositionEncoding2D` — RFC-002
+- **jepa-vision**：`TransformerPredictor` 与 `IJepa` 模型 — RFC-003
+- **jepa-vision**：`VitVideoEncoder`、`TubeletEmbedding`、3D RoPE、`VJepa` — RFC-003
+- **jepa-world**：`Action`、`ActionConditionedPredictor` trait — RFC-009
+- **jepa-world**：`WorldModel`、`RandomShootingPlanner`（CEM）、`L2Cost` — RFC-009
+- **jepa-world**：`HierarchicalJepa`（H-JEPA）— RFC-010
+- **jepa-world**：`ShortTermMemory` 环形缓冲区 — RFC-010
+- **jepa-train**：`JepaComponents` 前向步骤编排 — RFC-008
+- **jepa-train**：`WarmupCosineSchedule` 学习率调度器 — RFC-008
+- **jepa-train**：`CheckpointMeta` 序列化 — RFC-008
+- **jepa-train**：`TrainConfig`、`TrainMetrics`、`TrainStepOutput` — RFC-008
+- **jepa-compat**：Safetensors 检查点加载与转换 — RFC-011
+- **jepa-compat**：I-JEPA/V-JEPA 键映射模式 — RFC-011
+- 包含检查、测试、clippy、fmt 与文档任务的持续集成（CI）工作流
+- 所有 crate 合计 365 个单元测试/集成测试 + 文档测试
+- 使用 proptest 针对数值不变量的属性测试
+- 针对核心与视觉 crate 的 Criterion 基准测试
+- 3 个可运行示例（I-JEPA 演示、训练循环、世界模型规划）

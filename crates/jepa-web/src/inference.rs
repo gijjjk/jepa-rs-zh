@@ -1,8 +1,7 @@
-//! Inference API exposed to JavaScript.
+//! 暴露给 JavaScript 的推理 API。
 //!
-//! Provides functions to run a forward pass through the ViT encoder and
-//! return embedding statistics and per-patch representation norms for
-//! visualization.
+//! 提供运行 ViT 编码器前向传播的函数，返回嵌入统计信息以及
+//! 用于可视化的逐图块表示范数。
 
 use burn::prelude::*;
 use burn::tensor::backend::Backend;
@@ -11,35 +10,35 @@ use serde::{Deserialize, Serialize};
 
 use jepa_vision::vit::{VitConfig, VitEncoder};
 
-/// Statistics computed from inference output embeddings.
+/// 根据推理输出的嵌入计算得到的统计信息。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InferenceResult {
-    /// Number of patches in the output.
+    /// 输出中的图块数量。
     pub num_patches: usize,
-    /// Embedding dimension.
+    /// 嵌入维度。
     pub embed_dim: usize,
-    /// Mean of all embedding values.
+    /// 所有嵌入值的均值。
     pub mean: f64,
-    /// Standard deviation of all embedding values.
+    /// 所有嵌入值的标准差。
     pub std_dev: f64,
-    /// Minimum embedding value.
+    /// 嵌入值的最小值。
     pub min: f64,
-    /// Maximum embedding value.
+    /// 嵌入值的最大值。
     pub max: f64,
-    /// Per-patch L2 norms (for heatmap visualization).
+    /// 逐图块的 L2 范数（用于热力图可视化）。
     pub patch_norms: Vec<f64>,
-    /// Grid height (patches).
+    /// 网格高度（图块数）。
     pub grid_height: usize,
-    /// Grid width (patches).
+    /// 网格宽度（图块数）。
     pub grid_width: usize,
-    /// Inference latency in milliseconds (filled in by JS layer).
+    /// 推理延迟，单位为毫秒（由 JS 层填入）。
     pub latency_ms: f64,
 }
 
-/// Run inference on a single image tensor and return statistics.
+/// 对单个图像张量执行推理并返回统计信息。
 ///
-/// The input should be shape `[1, channels, height, width]` matching the
-/// encoder's expected input dimensions.
+/// 输入应为形状 `[1, channels, height, width]`，与编码器
+/// 期望的输入维度相匹配。
 pub fn run_inference<B: Backend>(
     encoder: &VitEncoder<B>,
     input: &Tensor<B, 4>,
@@ -50,7 +49,7 @@ pub fn run_inference<B: Backend>(
 
     let [_batch, num_patches, embed_dim] = embeddings.dims();
 
-    // Global statistics — convert via ElementConversion::elem().
+    // 全局统计量 —— 通过 ElementConversion::elem() 转换。
     let flat = embeddings.clone().reshape([num_patches * embed_dim]);
     let mean: f64 = flat.clone().mean().into_scalar().elem();
     let variance: f64 = flat.clone().var(0).into_scalar().elem();
@@ -58,12 +57,12 @@ pub fn run_inference<B: Backend>(
     let min: f64 = flat.clone().min().into_scalar().elem();
     let max: f64 = flat.max().into_scalar().elem();
 
-    // Per-patch L2 norms for heatmap.
-    // embeddings shape: [1, num_patches, embed_dim]
-    // Reshape to [num_patches, embed_dim], compute per-row L2 norms.
+    // 用于热力图的逐图块 L2 范数。
+    // embeddings 形状：[1, num_patches, embed_dim]
+    // 重塑为 [num_patches, embed_dim]，计算逐行 L2 范数。
     let emb_2d = embeddings.reshape([num_patches, embed_dim]);
     let squared = emb_2d.powf_scalar(2.0);
-    let summed = squared.sum_dim(1); // [num_patches, 1] or [num_patches]
+    let summed = squared.sum_dim(1); // [num_patches, 1] 或 [num_patches]
     let norms = summed.sqrt();
     let norms_data: Vec<f32> = norms.into_data().to_vec().unwrap();
     let patch_norms: Vec<f64> = norms_data.into_iter().map(f64::from).collect();
@@ -86,10 +85,10 @@ pub fn run_inference<B: Backend>(
     }
 }
 
-/// Generate synthetic demo pattern images for inference visualization.
+/// 为推理可视化生成合成的演示图案图像。
 ///
-/// Returns named patterns as `(name, tensor)` pairs. Each tensor has shape
-/// `[1, channels, height, width]`.
+/// 以 `(name, tensor)` 对的形式返回具名图案。每个张量的形状为
+/// `[1, channels, height, width]`。
 pub fn demo_patterns<B: Backend>(
     vit_config: &VitConfig,
     device: &B::Device,
@@ -100,7 +99,7 @@ pub fn demo_patterns<B: Backend>(
 
     let mut patterns = Vec::new();
 
-    // 1. Gradient pattern (left-to-right ramp).
+    // 1. 渐变图案（从左到右的斜坡）。
     let mut gradient_data = vec![0.0f32; c * h * w];
     for ch in 0..c {
         for row in 0..h {
@@ -115,9 +114,9 @@ pub fn demo_patterns<B: Backend>(
     );
     patterns.push(("gradient", gradient));
 
-    // 2. Checkerboard pattern.
+    // 2. 棋盘格图案。
     let mut checker_data = vec![0.0f32; c * h * w];
-    let block = 2; // checker block size in pixels
+    let block = 2; // 棋盘格块的像素尺寸
     for ch in 0..c {
         for row in 0..h {
             for col in 0..w {
@@ -136,7 +135,7 @@ pub fn demo_patterns<B: Backend>(
     );
     patterns.push(("checkerboard", checker));
 
-    // 3. Concentric rings pattern.
+    // 3. 同心圆环图案。
     let mut rings_data = vec![0.0f32; c * h * w];
     let center_y = h as f32 / 2.0;
     let center_x = w as f32 / 2.0;
@@ -157,7 +156,7 @@ pub fn demo_patterns<B: Backend>(
     );
     patterns.push(("rings", rings));
 
-    // 4. Random noise.
+    // 4. 随机噪声。
     let noise: Tensor<B, 4> = Tensor::random(
         [1, c, h, w],
         burn::tensor::Distribution::Uniform(0.0, 1.0),

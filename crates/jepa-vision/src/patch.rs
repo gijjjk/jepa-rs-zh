@@ -1,23 +1,22 @@
-//! Patch embedding for Vision Transformers.
+//! 用于视觉 Transformer（ViT）的图块嵌入（patch embedding）。
 //!
-//! The first stage of ViT: converts a raw image into a sequence of
-//! learnable token vectors.
+//! ViT 的第一阶段：将原始图像转换为可学习的 token 向量序列。
 //!
 //! ```text
 //! [B, C, H, W] → reshape → [B, S, C·p_h·p_w] → Linear → [B, S, D]
 //! ```
 //!
-//! where `S = (H/p_h) × (W/p_w)` patches and `D` is the embedding dimension.
+//! 其中 `S = (H/p_h) × (W/p_w)` 为图块（patch）数，`D` 为嵌入维度。
 //!
-//! For video, see [`crate::video`] which uses 3-D *tubelet* embedding.
+//! 视频相关实现见 [`crate::video`]，其使用 3D *tubelet* 嵌入。
 
 use burn::nn::{Linear, LinearConfig};
 use burn::prelude::*;
 use burn::tensor::backend::Backend;
 
-/// Configuration for patch embedding.
+/// 图块嵌入的配置。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_vision::patch::PatchEmbeddingConfig;
@@ -33,18 +32,18 @@ use burn::tensor::backend::Backend;
 /// ```
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PatchEmbeddingConfig {
-    /// Number of input channels (e.g., 3 for RGB).
+    /// 输入通道数（例如 RGB 为 3）。
     pub in_channels: usize,
-    /// Patch height in pixels.
+    /// 图块高度（像素）。
     pub patch_h: usize,
-    /// Patch width in pixels.
+    /// 图块宽度（像素）。
     pub patch_w: usize,
-    /// Output embedding dimension.
+    /// 输出嵌入维度。
     pub embed_dim: usize,
 }
 
 impl PatchEmbeddingConfig {
-    /// Create a new config with the given parameters.
+    /// 使用给定参数创建新配置。
     pub fn new(in_channels: usize, patch_h: usize, patch_w: usize, embed_dim: usize) -> Self {
         Self {
             in_channels,
@@ -54,7 +53,7 @@ impl PatchEmbeddingConfig {
         }
     }
 
-    /// Initialize a [`PatchEmbedding`] module.
+    /// 初始化 [`PatchEmbedding`] 模块。
     pub fn init<B: Backend>(&self, device: &B::Device) -> PatchEmbedding<B> {
         let patch_dim = self.in_channels * self.patch_h * self.patch_w;
         let projection = LinearConfig::new(patch_dim, self.embed_dim).init(device);
@@ -67,35 +66,35 @@ impl PatchEmbeddingConfig {
     }
 }
 
-/// Patch embedding module.
+/// 图块嵌入模块。
 ///
-/// Splits an image into non-overlapping patches and projects each
-/// through a linear layer to produce patch embeddings.
+/// 将图像切分为互不重叠的图块（patch），并将每个图块通过线性层投影，
+/// 生成图块嵌入。
 ///
-/// This is the first stage of a Vision Transformer (ViT) encoder.
+/// 这是视觉 Transformer（ViT）编码器的第一阶段。
 #[derive(Module, Debug)]
 pub struct PatchEmbedding<B: Backend> {
-    /// Linear projection from flattened patch to embedding space.
+    /// 从展平的图块到嵌入空间的线性投影。
     projection: Linear<B>,
-    /// Patch height in pixels.
+    /// 图块高度（像素）。
     patch_h: usize,
-    /// Patch width in pixels.
+    /// 图块宽度（像素）。
     patch_w: usize,
-    /// Number of input channels.
+    /// 输入通道数。
     in_channels: usize,
 }
 
 impl<B: Backend> PatchEmbedding<B> {
-    /// Convert an image batch to patch embeddings.
+    /// 将一批图像转换为图块嵌入。
     ///
-    /// # Arguments
-    /// * `images` - Input images. Shape: `[batch, channels, height, width]`
+    /// # 参数
+    /// * `images` - 输入图像。形状：`[batch, channels, height, width]`
     ///
-    /// # Returns
-    /// Patch embeddings. Shape: `[batch, num_patches, embed_dim]`
+    /// # 返回
+    /// 图块嵌入。形状：`[batch, num_patches, embed_dim]`
     ///
     /// # Panics
-    /// If `height` is not divisible by `patch_h` or `width` is not divisible by `patch_w`.
+    /// 若 `height` 不能被 `patch_h` 整除，或 `width` 不能被 `patch_w` 整除。
     pub fn forward(&self, images: Tensor<B, 4>) -> Tensor<B, 3> {
         let [batch, _channels, height, width] = images.dims();
 
@@ -104,7 +103,7 @@ impl<B: Backend> PatchEmbedding<B> {
         let num_patches = grid_h * grid_w;
         let patch_dim = self.in_channels * self.patch_h * self.patch_w;
 
-        // Reshape: [batch, C, H, W] -> [batch, C, grid_h, patch_h, grid_w, patch_w]
+        // 重塑：[batch, C, H, W] -> [batch, C, grid_h, patch_h, grid_w, patch_w]
         let x = images.reshape([
             batch,
             self.in_channels,
@@ -113,21 +112,21 @@ impl<B: Backend> PatchEmbedding<B> {
             grid_w,
             self.patch_w,
         ]);
-        // Permute to: [batch, grid_h, grid_w, C, patch_h, patch_w]
+        // 置换为：[batch, grid_h, grid_w, C, patch_h, patch_w]
         let x = x.permute([0, 2, 4, 1, 3, 5]);
-        // Flatten patches: [batch, num_patches, patch_dim]
+        // 展平图块：[batch, num_patches, patch_dim]
         let x = x.reshape([batch, num_patches, patch_dim]);
 
-        // Project: [batch, num_patches, embed_dim]
+        // 投影：[batch, num_patches, embed_dim]
         self.projection.forward(x)
     }
 
-    /// Get the number of patches for a given image size.
+    /// 获取给定图像尺寸的图块数量。
     pub fn num_patches(&self, height: usize, width: usize) -> usize {
         (height / self.patch_h) * (width / self.patch_w)
     }
 
-    /// Get the grid dimensions for a given image size.
+    /// 获取给定图像尺寸的网格维度。
     pub fn grid_size(&self, height: usize, width: usize) -> (usize, usize) {
         (height / self.patch_h, width / self.patch_w)
     }
@@ -163,7 +162,7 @@ mod tests {
         let images: Tensor<TestBackend, 4> = Tensor::zeros([1, 1, 4, 4], &device());
         let output = pe.forward(images);
 
-        assert_eq!(output.dims(), [1, 4, 8]); // 4/2 = 2, 2*2 = 4 patches
+        assert_eq!(output.dims(), [1, 4, 8]); // 4/2 = 2，2*2 = 4 个图块
     }
 
     #[test]
@@ -186,12 +185,12 @@ mod tests {
         let config = PatchEmbeddingConfig::new(3, 16, 16, 64);
         let pe = config.init::<TestBackend>(&device());
 
-        // Use ones instead of zeros to ensure non-trivial output
+        // 使用全 1 而非全 0，以确保输出非平凡
         let images: Tensor<TestBackend, 4> = Tensor::ones([1, 3, 32, 32], &device());
         let output = pe.forward(images);
         let [_b, _s, _d] = output.dims();
-        // Output should not be all zeros (linear projection has random init)
-        // We just check the shape is correct
+        // 输出不应全为零（线性投影为随机初始化）
+        // 此处仅检查形状是否正确
         assert_eq!(output.dims(), [1, 4, 64]);
     }
 

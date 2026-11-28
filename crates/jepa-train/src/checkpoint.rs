@@ -1,17 +1,17 @@
-//! Checkpoint metadata for JEPA training save/resume.
+//! 用于 JEPA 训练保存/恢复的检查点（checkpoint）元数据。
 //!
-//! [`CheckpointMeta`] captures training state (step, LR, EMA momentum, loss)
-//! at the moment a checkpoint is saved. Serializable via `serde` for storage
-//! alongside model weights (e.g. a `.json` sidecar next to `.safetensors`).
+//! [`CheckpointMeta`] 记录检查点保存时刻的训练状态（步、学习率、EMA 动量、损失），
+//! 该状态可通过 `serde` 序列化，以便与模型权重一同存储
+//! （例如 `.safetensors` 旁边的 `.json` 附属文件）。
 
 use serde::{Deserialize, Serialize};
 
-/// Metadata stored alongside a checkpoint.
+/// 与检查点一同存储的元数据。
 ///
-/// This captures the training state at the time the checkpoint was saved,
-/// allowing training to resume from exactly where it left off.
+/// 该结构记录检查点保存时刻的训练状态，
+/// 使训练能够从上次中断处精确恢复。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_train::CheckpointMeta;
@@ -28,20 +28,20 @@ use serde::{Deserialize, Serialize};
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckpointMeta {
-    /// Training step at which this checkpoint was saved.
+    /// 保存该检查点时的训练步数。
     pub step: usize,
-    /// Current learning rate at checkpoint time.
+    /// 检查点时刻的当前学习率。
     pub learning_rate: f64,
-    /// Current EMA momentum at checkpoint time.
+    /// 检查点时刻的当前 EMA 动量。
     pub ema_momentum: f64,
-    /// Total training steps configured.
+    /// 配置的总训练步数。
     pub total_steps: usize,
-    /// Total loss at checkpoint time (for logging).
+    /// 检查点时刻的总损失（用于日志记录）。
     pub last_loss: Option<f64>,
 }
 
 impl CheckpointMeta {
-    /// Create metadata for a new training run (step 0).
+    /// 为新的训练运行创建元数据（步数 0）。
     pub fn new(total_steps: usize) -> Self {
         Self {
             step: 0,
@@ -52,12 +52,12 @@ impl CheckpointMeta {
         }
     }
 
-    /// Whether training is complete.
+    /// 训练是否已完成。
     pub fn is_complete(&self) -> bool {
         self.step >= self.total_steps
     }
 
-    /// Training progress as a fraction in `[0.0, 1.0]`.
+    /// 训练进度，以 `[0.0, 1.0]` 区间内的比例表示。
     pub fn progress(&self) -> f64 {
         if self.total_steps == 0 {
             1.0

@@ -171,7 +171,7 @@ fn run_onnx(args: EncodeArgs) -> Result<()> {
 
     let input_shape = [1usize, 3, args.height, args.width];
 
-    // Try direct loading first; fall back to fixed input shape for dynamic dims.
+    // 先尝试直接加载；若动态维度不可用，则回退到固定输入形状。
     let encoder = match OnnxEncoder::from_path(&args.model) {
         Ok(enc) => enc,
         Err(_) => OnnxEncoder::from_path_with_input_shape(&args.model, &input_shape)
@@ -557,7 +557,7 @@ mod tests {
         let values = [3.0, 4.0];
         let (mean, _std, norm) = embedding_summary(&values, 2);
         assert!((mean - 3.5).abs() < 1e-9);
-        assert!((norm - 5.0).abs() < 1e-9); // sqrt(9 + 16) = 5
+        assert!((norm - 5.0).abs() < 1e-9); // sqrt(9 + 16) = 5（勾股定理）
     }
 
     #[test]
@@ -601,7 +601,7 @@ mod tests {
         let img = image::RgbImage::from_pixel(1, 1, image::Rgb([128, 128, 128]));
         let data = rgb_image_to_chw(&img);
         assert_eq!(data.len(), 3);
-        // (128/255 - mean) / std for each channel
+        // 对每个通道计算 (128/255 - mean) / std
         let mean = [0.485f32, 0.456, 0.406];
         let std_vals = [0.229f32, 0.224, 0.225];
         for (i, &value) in data.iter().enumerate() {

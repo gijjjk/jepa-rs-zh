@@ -14,7 +14,7 @@ pub enum Event {
 
 pub struct EventHandler {
     rx: mpsc::Receiver<Event>,
-    // Keep handle alive
+    // 保持句柄存活
     _tx: mpsc::Sender<Event>,
 }
 

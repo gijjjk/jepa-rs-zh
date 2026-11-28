@@ -1,114 +1,110 @@
-# Architecture
+# 架构
 
-## Project Identity
+## 项目定位
 
-`jepa-rs` is a Rust workspace for JEPA research and tooling. It is primarily a
-library plus local-tooling project, not a long-running service.
+`jepa-rs` 是一个用于 JEPA 研究与工具开发的 Rust 工作区（workspace）。它主要
+是一个库与本地工具相结合的项目，而非长期运行的服务。
 
-Shipped surfaces today:
+目前对外提供的接口：
 
-- Reusable JEPA library crates built on `burn`
-- A CLI and TUI in `crates/jepa`
-- A browser demo crate in `crates/jepa-web`
+- 基于 `burn` 构建的可复用 JEPA 库 crate（Rust 包）
+- `crates/jepa` 中的命令行界面（CLI）与终端用户界面（TUI）
+- `crates/jepa-web` 中的浏览器演示 crate
 
-## Workspace Map
+## 工作区结构
 
-| Crate | Role | Depends on |
+| crate | 角色 | 依赖 |
 |-------|------|------------|
-| `jepa-core` | Shared contracts, masking, semantic tensor wrappers, energy, EMA, config | Workspace deps only |
-| `jepa-vision` | ViT encoders, I-JEPA, V-JEPA, slot attention | `jepa-core` |
-| `jepa-world` | Planning, memory, hierarchical/world-model helpers | `jepa-core` |
-| `jepa-train` | Generic training loops, schedules, checkpoint metadata | `jepa-core` |
-| `jepa-compat` | Safetensors, ONNX metadata/runtime, key remapping, model registry | `jepa-core` |
-| `jepa` | CLI, demos, and ratatui dashboard | All library crates |
-| `jepa-web` | Browser demo crate with WASM exports and JS assets | `jepa-core`, `jepa-vision`, `jepa-train` |
+| `jepa-core` | 共享契约、掩码（过程）、语义张量封装、能量、指数移动平均（EMA）、配置 | 仅工作区依赖 |
+| `jepa-vision` | ViT（视觉 Transformer）编码器、I-JEPA、V-JEPA、槽位注意力（Slot Attention） | `jepa-core` |
+| `jepa-world` | 规划、记忆、分层/世界模型辅助工具 | `jepa-core` |
+| `jepa-train` | 通用训练循环、调度、检查点元数据 | `jepa-core` |
+| `jepa-compat` | Safetensors、ONNX 元数据/运行时、键映射、模型注册表 | `jepa-core` |
+| `jepa` | 命令行界面（CLI）、演示与 ratatui 仪表盘 | 全部库 crate |
+| `jepa-web` | 含 WASM 导出与 JS 资源的浏览器演示 crate | `jepa-core`、`jepa-vision`、`jepa-train` |
 
-`fuzz/` is a separate nightly-only workspace for libFuzzer targets.
+`fuzz/` 是一个独立的、仅供 nightly 使用的工作区，用于存放 libFuzzer 目标。
 
-## Data Flow
+## 数据流
 
-### Strict image and video JEPA
+### 严格的图像与视频 JEPA
 
-The semantic reference path lives in `jepa-vision`:
+语义参考路径位于 `jepa-vision`：
 
-1. Patch or tubelet embedding converts the raw input into positioned tokens.
-2. Masking produces disjoint context and target index sets.
-3. The context encoder sees only visible tokens before self-attention.
-4. The target encoder produces target representations on the detached EMA path.
-5. The predictor conditions on context embeddings and target positions.
-6. Energy plus collapse regularization compute the loss.
+1. 图块（patch）或管状图块（tubelet）嵌入将原始输入转换为带位置的 token（词元）。
+2. 掩码过程生成互不相交的上下文与目标索引集合。
+3. 上下文编码器在自注意力之前只接触可见 token。
+4. 目标编码器在分离的 EMA 路径上生成目标表示。
+5. 预测器以上下文嵌入与目标位置为条件。
+6. 能量与坍缩正则化共同计算损失。
 
-The strict path matters because post-encoder slicing can silently leak target
-information through attention. For that reason:
+严格路径之所以重要，是因为编码器之后的切片操作可能通过注意力悄悄泄漏目标
+信息。因此：
 
-- `IJepa::forward_step_strict` is the reference image path.
-- `VJepa::forward_step_strict` is the reference video path.
-- `JepaComponents::forward_step` in `jepa-train` remains an approximate,
-  cheaper helper and is documented that way.
+- `IJepa::forward_step_strict` 是参考图像路径。
+- `VJepa::forward_step_strict` 是参考视频路径。
+- `jepa-train` 中的 `JepaComponents::forward_step` 仍是一个近似、开销更低的
+  辅助函数，文档也如实如此描述。
 
-### Training orchestration
+### 训练编排
 
-`jepa-train` owns schedules, metrics, and generic forward-step orchestration.
-It intentionally does not redefine vision semantics. If a change is about mask
-placement, token positions, or parity with reference implementations, the fix
-belongs in `jepa-vision`.
+`jepa-train` 负责调度、指标以及通用的前向步编排。它有意不重新定义视觉语义。
+如果改动涉及掩码放置、token 位置，或与参考实现的一致性（parity），修复应归于
+`jepa-vision`。
 
-### Checkpoint and ONNX interop
+### 检查点与 ONNX 互操作
 
-`jepa-compat` owns external model format handling:
+`jepa-compat` 负责外部模型格式的处理：
 
-- safetensors loading and key remapping
-- ONNX metadata parsing and initializer extraction
-- tract-based ONNX execution helpers
+- safetensors 加载与键映射
+- ONNX 元数据解析与初始化器提取
+- 基于 tract 的 ONNX 执行辅助工具
 
-Format-specific code stays here so the model crates do not leak loader or
-runtime concerns into their public APIs.
+格式相关代码保留在此处，以免模型 crate 将加载器或运行时关注点泄漏到其公开
+API 中。
 
-### Browser demo
+### 浏览器演示
 
-`jepa-web` reuses the model crates but keeps the current exported browser path
-simple:
+`jepa-web` 复用模型 crate，但保持当前导出的浏览器路径简单：
 
-- The exported WASM API uses the deterministic `burn-ndarray` CPU backend.
-- `burn-wgpu` remains linked for future runtime-selection work.
-- Browser-visible config and tensor shapes are validated at the WASM boundary.
+- 导出的 WASM API 使用确定性的 `burn-ndarray` CPU 后端。
+- `burn-wgpu` 仍被链接，供未来的运行时选择工作使用。
+- 浏览器可见的配置与张量形状在 WASM 边界处校验。
 
-The browser demo is for local experimentation, not a validated production WebGPU
-deployment target today.
+浏览器演示用于本地实验，目前并非经过验证的生产 WebGPU 部署目标。
 
-## Key Invariants
+## 关键不变量
 
-- Public tensor-bearing APIs should prefer semantic wrappers such as
-  `Representation<B>`, `Energy<B>`, and `Action<B>`.
-- Configs must be validated before callers rely on them.
-- Strict parity fixtures are the truth source for image-path semantic regressions.
-- Library crates return typed errors for caller-triggerable failures.
-- CLI and TUI boundaries use contextual `anyhow` errors.
-- The browser demo maps typed internal validation errors to string errors at the
-  WASM boundary because that is the JS-facing interface.
+- 公开的、承载张量的 API 应优先采用语义封装，例如
+  `Representation<B>`、`Energy<B>` 与 `Action<B>`。
+- 配置必须在调用方依赖之前完成校验。
+- 严格一致性（parity）夹具是图像路径语义回归的真值来源。
+- 库 crate 对可被调用方触发的失败返回类型化错误。
+- CLI 与 TUI 边界使用带上下文的 `anyhow` 错误。
+- 浏览器演示在 WASM 边界处将内部类型化校验错误映射为字符串错误，因为那是面向
+  JS 的接口。
 
-## Boundaries And Ownership
+## 边界与职责归属
 
-- `jepa-core` is the shared contract layer and is treated as gated.
-- `Cargo.toml`, `Cargo.lock`, CI, scripts, and parity fixtures are gated paths.
-- `crates/jepa-web` is autonomous for code and asset changes, but its manifest
-  is still gated like other workspace manifests.
+- `jepa-core` 是共享契约层，被视为受门禁管控。
+- `Cargo.toml`、`Cargo.lock`、持续集成（CI）、脚本与一致性（parity）夹具均为
+  受门禁管控的路径。
+- `crates/jepa-web` 在代码与资源改动上可自主处理，但其清单文件仍与其他工作区
+  清单一样受门禁管控。
 
-## Verification Expectations
+## 验证预期
 
-Use the smallest useful proof first, then widen the scope:
+先采用最小且有效的验证，再扩大范围：
 
-- Crate-local change: run the owning crate tests.
-- Cross-crate or public-behavior change: run workspace check, test, clippy, and
-  format gates.
-- Strict image semantic change: also run `scripts/run_parity_suite.sh`.
+- crate 内部改动：运行所属 crate 的测试。
+- 跨 crate 或公开行为改动：运行工作区检查、测试、clippy 与格式门禁。
+- 严格图像语义改动：另需运行 `scripts/run_parity_suite.sh`。
 
-See [QUALITY_GATES.md](./QUALITY_GATES.md) for the exact command set.
+确切的命令集合见 [QUALITY_GATES.md](./QUALITY_GATES.md)。
 
-## Operational Notes
+## 运维说明
 
-- This repo does not expose a network service, so service-style health checks
-  and trace IDs are out of scope.
-- Production readiness here means truthful interfaces, reproducible verification,
-  stable library contracts, and documented release behavior.
-- The current blocker register lives in [PRODUCTION_GAPS.md](./PRODUCTION_GAPS.md).
+- 本仓库不对外提供网络服务，因此服务式健康检查与 trace ID 不在范围内。
+- 此处的生产就绪意味着接口真实可信、验证可复现、库契约稳定，且发布行为有文档
+  记录。
+- 当前的阻塞项清单位于 [PRODUCTION_GAPS.md](./PRODUCTION_GAPS.md)。

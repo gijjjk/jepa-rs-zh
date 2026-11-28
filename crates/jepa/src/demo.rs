@@ -476,7 +476,7 @@ mod tests {
             quadrants,
         ];
         for pixel_fn in fns {
-            // Just ensure no panics for all coordinates
+            // 只需确保所有坐标均不触发 panic
             for y in 0..DEMO_IMAGE_SIZE {
                 for x in 0..DEMO_IMAGE_SIZE {
                     let _rgb = pixel_fn(x, y);
@@ -530,7 +530,7 @@ mod tests {
         let a = checkerboard(0, 0);
         let b = checkerboard(0, 0);
         assert_eq!(a, b);
-        // On-tile at (0,0) should differ from off-tile at (12,0)
+        // (0,0) 处的棋盘格瓦片应与 (12,0) 处的异色瓦片不同
         let c = checkerboard(12, 0);
         assert_ne!(a, c);
     }
@@ -541,7 +541,7 @@ mod tests {
         let tr = quadrants(DEMO_IMAGE_SIZE - 1, 0);
         let bl = quadrants(0, DEMO_IMAGE_SIZE - 1);
         let br = quadrants(DEMO_IMAGE_SIZE - 1, DEMO_IMAGE_SIZE - 1);
-        // All four quadrants should be different
+        // 四个象限应当彼此不同
         assert_ne!(tl, tr);
         assert_ne!(tl, bl);
         assert_ne!(tl, br);

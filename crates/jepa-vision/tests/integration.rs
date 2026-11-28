@@ -1,7 +1,7 @@
-//! Integration tests for I-JEPA and V-JEPA forward pass pipelines.
+//! I-JEPA 与 V-JEPA 前向传播流水线的集成测试。
 //!
-//! These tests verify the end-to-end behavior described in the Gherkin scenarios
-//! in specs/gherkin/features.feature.
+//! 这些测试验证 specs/gherkin/features.feature 中 Gherkin 场景所描述的
+//! 端到端行为。
 
 use burn::module::{Module, ModuleMapper, Param};
 use burn::prelude::*;
@@ -526,31 +526,31 @@ fn fixture_mask_spec(mask: &FixtureMask) -> MaskSpec {
     }
 }
 
-// ---- I-JEPA Integration Tests (matching Gherkin scenarios) ----
+// ---- I-JEPA 集成测试（对应 Gherkin 场景） ----
 
-/// Gherkin: I-JEPA full forward pass — encode, mask, predict, compute energy.
+/// Gherkin：I-JEPA 完整前向传播——编码、掩码、预测、计算能量。
 ///
-/// Scenario: Load I-JEPA model → forward pass produces non-zero output
-/// (adapted from checkpoint.feature for in-memory model)
+/// 场景：加载 I-JEPA 模型 → 前向传播产生非零输出
+/// （由 checkpoint.feature 改编，用于内存中模型）
 #[test]
 fn test_ijepa_end_to_end_forward_pass() {
     let config = IJepaConfig::tiny_test();
     let model = config.init::<TestBackend>(&device());
 
-    // Create a batch of test images: [batch=2, channels=1, height=8, width=8]
+    // 创建一批测试图像：[batch=2, channels=1, height=8, width=8]
     let images: Tensor<TestBackend, 4> = Tensor::ones([2, 1, 8, 8], &device());
 
-    // Encode with context encoder
+    // 使用上下文编码器编码
     let context_repr = model.context_encoder.forward(&images);
     assert_eq!(context_repr.batch_size(), 2);
-    assert_eq!(context_repr.seq_len(), 16); // 4x4 grid of patches
+    assert_eq!(context_repr.seq_len(), 16); // 4x4 图块网格
     assert_eq!(context_repr.embed_dim(), 32);
 
-    // Encode with target encoder (EMA copy in real training)
+    // 使用目标编码器编码（真实训练中为 EMA 副本）
     let target_repr = model.target_encoder.forward(&images);
     assert_eq!(target_repr.seq_len(), 16);
 
-    // Verify non-zero output
+    // 验证输出非零
     let sum: f32 = context_repr
         .embeddings
         .clone()
@@ -561,10 +561,10 @@ fn test_ijepa_end_to_end_forward_pass() {
     assert!(sum > 1e-6, "forward pass should produce non-zero output");
 }
 
-/// Gherkin: Block masking partitions all patches
+/// Gherkin：块掩码划分所有图块
 ///
-/// Scenario: context_indices + target_indices should cover all patches
-/// with no overlap.
+/// 场景：context_indices + target_indices 应覆盖所有图块
+/// 且互不重叠。
 #[test]
 fn test_ijepa_masking_partitions_all_patches() {
     use rand::SeedableRng;
@@ -583,7 +583,7 @@ fn test_ijepa_masking_partitions_all_patches() {
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(42);
     let mask = masking.generate_mask(&shape, &mut rng);
 
-    // All patches covered
+    // 覆盖所有图块
     let mut all_indices: Vec<usize> = mask
         .context_indices
         .iter()
@@ -599,7 +599,7 @@ fn test_ijepa_masking_partitions_all_patches() {
         total_patches
     );
 
-    // No overlap
+    // 无重叠
     let ctx_set: std::collections::HashSet<usize> = mask.context_indices.iter().copied().collect();
     let tgt_set: std::collections::HashSet<usize> = mask.target_indices.iter().copied().collect();
     let overlap: Vec<_> = ctx_set.intersection(&tgt_set).collect();
@@ -610,10 +610,10 @@ fn test_ijepa_masking_partitions_all_patches() {
     );
 }
 
-/// Gherkin: I-JEPA encode → predict → energy is finite and non-negative.
+/// Gherkin：I-JEPA 编码 → 预测 → 能量有限且非负。
 ///
-/// End-to-end test that the predictor can predict target representations
-/// and the energy function produces a valid result.
+/// 端到端测试，验证预测器能够预测目标表示，
+/// 且能量函数产生有效结果。
 #[test]
 fn test_ijepa_predict_and_energy() {
     use rand::SeedableRng;
@@ -623,11 +623,11 @@ fn test_ijepa_predict_and_energy() {
 
     let images: Tensor<TestBackend, 4> = Tensor::ones([1, 1, 8, 8], &device());
 
-    // Encode
+    // 编码
     let context_repr = model.context_encoder.forward(&images);
     let target_repr = model.target_encoder.forward(&images);
 
-    // Mask
+    // 掩码
     let masking = jepa_core::masking::BlockMasking {
         num_targets: 2,
         target_scale: (0.15, 0.3),
@@ -640,7 +640,7 @@ fn test_ijepa_predict_and_energy() {
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(42);
     let mask = masking.generate_mask(&shape, &mut rng);
 
-    // Predict
+    // 预测
     let num_targets = mask.target_indices.len();
     let target_pos: Tensor<TestBackend, 2> = Tensor::zeros([1, num_targets], &device());
     let predicted = model.predictor.predict(&context_repr, &target_pos, None);
@@ -648,15 +648,15 @@ fn test_ijepa_predict_and_energy() {
     assert_eq!(predicted.seq_len(), num_targets);
     assert_eq!(predicted.embed_dim(), 32);
 
-    // Compute L2 energy between predicted and actual targets
+    // 计算预测目标与实际目标之间的 L2 能量
     let energy = jepa_core::energy::L2Energy.compute(&predicted, &predicted);
     let val: f32 = energy.value.into_scalar().elem();
     assert!(val.is_finite(), "energy should be finite, got {val}");
     assert!(val >= 0.0, "L2 energy should be non-negative, got {val}");
     assert!(val < 1e-6, "self-energy should be ~0, got {val}");
 
-    // Energy between predicted and target_repr slice should be > 0
-    // (since predictor is randomly initialized, predictions won't match targets)
+    // 预测目标与 target_repr 切片之间的能量应 > 0
+    // （因为预测器为随机初始化，预测结果不会匹配目标）
     let target_slice =
         Representation::new(target_repr.embeddings.slice([0..1, 0..num_targets, 0..32]));
     let cross_energy = jepa_core::energy::L2Energy.compute(&predicted, &target_slice);
@@ -667,7 +667,7 @@ fn test_ijepa_predict_and_energy() {
     );
 }
 
-/// Gherkin: Different inputs produce different representations.
+/// Gherkin：不同输入产生不同的表示。
 #[test]
 fn test_ijepa_different_inputs_different_outputs() {
     let config = VitConfig::tiny_test();
@@ -773,10 +773,10 @@ fn test_ijepa_strict_fixture_parity() {
     }
 }
 
-// ---- V-JEPA Integration Tests ----
+// ---- V-JEPA 集成测试 ----
 
-/// Gherkin (adapted): V-JEPA video encoder forward pass produces
-/// correct shape and non-zero output.
+/// Gherkin（改编）：V-JEPA 视频编码器前向传播产生
+/// 正确的形状和非零输出。
 #[test]
 fn test_vjepa_end_to_end_forward_pass() {
     let config = VitVideoConfig::tiny_test();
@@ -786,12 +786,12 @@ fn test_vjepa_end_to_end_forward_pass() {
     let video: Tensor<TestBackend, 5> = Tensor::ones([2, 1, 4, 8, 8], &device());
     let repr = encoder.forward(&video);
 
-    // grid: (4/2, 8/2, 8/2) = (2, 4, 4) = 32 tubelets
+    // 网格：(4/2, 8/2, 8/2) = (2, 4, 4) = 32 个 tubelet
     assert_eq!(repr.batch_size(), 2);
     assert_eq!(repr.seq_len(), 32);
     assert_eq!(repr.embed_dim(), 32);
 
-    // Non-zero output
+    // 输出非零
     let sum: f32 = repr.embeddings.clone().abs().sum().into_scalar().elem();
     assert!(
         sum > 1e-6,
@@ -799,7 +799,7 @@ fn test_vjepa_end_to_end_forward_pass() {
     );
 }
 
-/// V-JEPA encoder implements the Encoder trait correctly.
+/// V-JEPA 编码器正确实现了 Encoder trait。
 #[test]
 fn test_vjepa_encoder_trait() {
     let config = VitVideoConfig::tiny_test();
@@ -813,7 +813,7 @@ fn test_vjepa_encoder_trait() {
     assert_eq!(encoder.embed_dim(), 32);
 }
 
-/// V-JEPA produces different representations for different video inputs.
+/// V-JEPA 对不同的视频输入产生不同的表示。
 #[test]
 fn test_vjepa_different_inputs_different_outputs() {
     let config = VitVideoConfig::tiny_test();
@@ -858,19 +858,19 @@ fn test_vjepa_strict_context_isolates_hidden_tubelets() {
     );
 }
 
-// ---- Cross-crate integration: full JEPA training step ----
+// ---- 跨 crate 集成：完整 JEPA 训练步 ----
 
-/// Integration test: full I-JEPA train step with real ViT encoder.
+/// 集成测试：使用真实 ViT 编码器的完整 I-JEPA 训练步。
 ///
-/// This validates the complete JEPA training pipeline:
-/// 1. Generate mask (jepa-core)
-/// 2. Encode with real ViT (jepa-vision)
-/// 3. Predict targets from context (jepa-vision)
-/// 4. Compute energy + regularization (jepa-core)
-/// 5. EMA update (jepa-core)
+/// 验证完整的 JEPA 训练流水线：
+/// 1. 生成掩码（jepa-core）
+/// 2. 使用真实 ViT 编码（jepa-vision）
+/// 3. 根据上下文预测目标（jepa-vision）
+/// 4. 计算能量 + 正则化（jepa-core）
+/// 5. EMA 更新（jepa-core）
 ///
-/// This test uses actual neural network modules (not stubs),
-/// ensuring cross-crate compatibility.
+/// 本测试使用真实的神经网络模块（而非桩），
+/// 以确保跨 crate 兼容性。
 #[test]
 fn test_full_ijepa_train_step_with_real_vit() {
     use rand::SeedableRng;
@@ -878,23 +878,23 @@ fn test_full_ijepa_train_step_with_real_vit() {
     let config = IJepaConfig::tiny_test();
     let model = config.init::<TestBackend>(&device());
 
-    // Create random input images: [batch=2, channels=1, height=8, width=8]
+    // 创建随机输入图像：[batch=2, channels=1, height=8, width=8]
     let images: Tensor<TestBackend, 4> = Tensor::random(
         [2, 1, 8, 8],
         burn::tensor::Distribution::Normal(0.0, 1.0),
         &device(),
     );
 
-    // Step 1: Encode with both encoders (ViT forward pass)
+    // 第 1 步：使用两个编码器编码（ViT 前向传播）
     let context_repr = model.context_encoder.forward(&images);
     let target_repr = model.target_encoder.forward(&images);
 
     assert_eq!(context_repr.batch_size(), 2);
-    assert_eq!(context_repr.seq_len(), 16); // 4x4 grid
+    assert_eq!(context_repr.seq_len(), 16); // 4x4 网格
     assert_eq!(context_repr.embed_dim(), 32);
     assert_eq!(target_repr.seq_len(), 16);
 
-    // Step 2: Generate mask
+    // 第 2 步：生成掩码
     let masking = jepa_core::masking::BlockMasking {
         num_targets: 2,
         target_scale: (0.15, 0.3),
@@ -908,20 +908,20 @@ fn test_full_ijepa_train_step_with_real_vit() {
     let mask = masking.generate_mask(&shape, &mut rng);
     assert!(mask.validate().is_ok());
 
-    // Step 3: Gather target tokens from target encoder output
+    // 第 3 步：从目标编码器输出中收集目标 token
     let target_gathered = target_repr.gather(&mask.target_indices);
     let num_targets = mask.target_indices.len();
     assert_eq!(target_gathered.batch_size(), 2);
     assert_eq!(target_gathered.seq_len(), num_targets);
 
-    // Step 4: Predict targets from context using transformer predictor
+    // 第 4 步：使用 Transformer 预测器从上下文预测目标
     let target_pos: Tensor<TestBackend, 2> = Tensor::zeros([2, num_targets], &device());
     let predicted = model.predictor.predict(&context_repr, &target_pos, None);
     assert_eq!(predicted.batch_size(), 2);
     assert_eq!(predicted.seq_len(), num_targets);
     assert_eq!(predicted.embed_dim(), 32);
 
-    // Step 5: Compute energy (prediction loss)
+    // 第 5 步：计算能量（预测损失）
     let energy = jepa_core::energy::L2Energy.compute(&predicted, &target_gathered);
     let energy_val: f32 = energy.value.into_scalar().elem();
     assert!(
@@ -933,7 +933,7 @@ fn test_full_ijepa_train_step_with_real_vit() {
         "L2 energy should be non-negative: {energy_val}"
     );
 
-    // Step 6: Compute collapse regularization (VICReg)
+    // 第 6 步：计算表示坍缩正则化（VICReg）
     let embed_dim = predicted.embed_dim();
     let batch = predicted.batch_size();
     let pred_flat = predicted
@@ -953,7 +953,7 @@ fn test_full_ijepa_train_step_with_real_vit() {
     assert!(var_val.is_finite(), "variance loss should be finite");
     assert!(cov_val.is_finite(), "covariance loss should be finite");
 
-    // Step 7: Verify total loss is computable
+    // 第 7 步：验证总损失可计算
     let reg_weight = 1.0f32;
     let total_loss = energy_val + reg_weight * (inv_val + var_val + cov_val);
     assert!(
@@ -961,7 +961,7 @@ fn test_full_ijepa_train_step_with_real_vit() {
         "total training loss should be finite: {total_loss}"
     );
 
-    // Step 8: Simulate EMA update
+    // 第 8 步：模拟 EMA 更新
     let ema = jepa_core::ema::Ema::new(0.996);
     let target_param: Tensor<TestBackend, 1> = Tensor::zeros([32], &device());
     let online_param: Tensor<TestBackend, 1> = Tensor::ones([32], &device());
@@ -973,9 +973,9 @@ fn test_full_ijepa_train_step_with_real_vit() {
     );
 }
 
-/// Integration test: V-JEPA train step with spatiotemporal masking.
+/// 集成测试：带时空掩码的 V-JEPA 训练步。
 ///
-/// Validates the video pipeline end-to-end.
+/// 端到端验证视频流水线。
 #[test]
 fn test_full_vjepa_train_step_with_spatiotemporal_masking() {
     use jepa_vision::video::VJepaConfig;
@@ -984,19 +984,19 @@ fn test_full_vjepa_train_step_with_spatiotemporal_masking() {
     let config = VJepaConfig::tiny_test();
     let model = config.init::<TestBackend>(&device());
 
-    // Video input: [batch=1, channels=1, frames=4, height=8, width=8]
+    // 视频输入：[batch=1, channels=1, frames=4, height=8, width=8]
     let video: Tensor<TestBackend, 5> = Tensor::random(
         [1, 1, 4, 8, 8],
         burn::tensor::Distribution::Normal(0.0, 1.0),
         &device(),
     );
 
-    // Encode
+    // 编码
     let context_repr = model.context_encoder.forward(&video);
     let target_repr = model.target_encoder.forward(&video);
-    assert_eq!(context_repr.seq_len(), 32); // 2*4*4 tubelets
+    assert_eq!(context_repr.seq_len(), 32); // 2*4*4 个 tubelet
 
-    // Spatiotemporal mask
+    // 时空掩码
     let masking = jepa_core::masking::SpatiotemporalMasking {
         num_targets: 2,
         temporal_extent: (1, 2),
@@ -1011,24 +1011,24 @@ fn test_full_vjepa_train_step_with_spatiotemporal_masking() {
     let mask = masking.generate_mask(&shape, &mut rng);
     assert!(mask.validate().is_ok());
 
-    // Gather and predict
+    // 收集并预测
     let target_gathered = target_repr.gather(&mask.target_indices);
     let num_targets = mask.target_indices.len();
     let target_pos: Tensor<TestBackend, 2> = Tensor::zeros([1, num_targets], &device());
     let predicted = model.predictor.predict(&context_repr, &target_pos, None);
 
-    // Energy
+    // 能量
     let energy = jepa_core::energy::L2Energy.compute(&predicted, &target_gathered);
     let energy_val: f32 = energy.value.into_scalar().elem();
     assert!(energy_val.is_finite(), "V-JEPA energy should be finite");
     assert!(energy_val >= 0.0, "V-JEPA energy should be non-negative");
 
-    // Cosine energy as alternative
+    // 余弦能量作为替代
     let cosine_energy = jepa_core::energy::CosineEnergy.compute(&predicted, &target_gathered);
     let cosine_val: f32 = cosine_energy.value.into_scalar().elem();
     assert!(cosine_val.is_finite(), "cosine energy should be finite");
 
-    // Barlow Twins regularization
+    // Barlow Twins 正则化
     let embed_dim = predicted.embed_dim();
     let pred_flat = predicted.embeddings.reshape([num_targets, embed_dim]);
     let target_flat = target_gathered.embeddings.reshape([num_targets, embed_dim]);
@@ -1038,12 +1038,12 @@ fn test_full_vjepa_train_step_with_spatiotemporal_masking() {
     assert!(bt_total.is_finite(), "Barlow Twins loss should be finite");
 }
 
-// ---- Cross-crate training step integration (jepa-vision + jepa-train) ----
+// ---- 跨 crate 训练步集成（jepa-vision + jepa-train） ----
 
-/// Integration test: jepa-train's JepaComponents with real ViT encoder + predictor.
+/// 集成测试：jepa-train 的 JepaComponents 配合真实 ViT 编码器 + 预测器。
 ///
-/// This validates that the training orchestrator from jepa-train works correctly
-/// with real neural network modules from jepa-vision (not test stubs).
+/// 验证 jepa-train 的训练编排器能与 jepa-vision 的真实神经网络模块
+/// （而非测试桩）正确协作。
 #[test]
 fn test_train_forward_step_with_real_vit() {
     use jepa_core::collapse::VICReg;
@@ -1085,7 +1085,7 @@ fn test_train_forward_step_with_real_vit() {
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(42);
     let output = components.forward_step(&images, &input_shape, &mut rng);
 
-    // All loss terms should be finite
+    // 所有损失项应为有限值
     let energy_val: f32 = output.energy.value.into_scalar().elem();
     assert!(
         energy_val.is_finite(),
@@ -1102,17 +1102,17 @@ fn test_train_forward_step_with_real_vit() {
         "total loss should be finite: {total_val}"
     );
 
-    // Predicted and target shapes should match
+    // 预测目标与目标的形状应匹配
     assert_eq!(output.predicted.batch_size(), 2);
     assert_eq!(output.target.batch_size(), 2);
     assert_eq!(output.predicted.embed_dim(), output.target.embed_dim());
     assert_eq!(output.predicted.seq_len(), output.target.seq_len());
 
-    // Mask should be valid
+    // 掩码应有效
     assert!(output.mask.validate().is_ok());
 }
 
-/// Integration test: training step determinism with same seed.
+/// 集成测试：相同随机种子下训练步的确定性。
 #[test]
 fn test_train_forward_step_determinism() {
     use jepa_core::collapse::VICReg;
@@ -1147,7 +1147,7 @@ fn test_train_forward_step_determinism() {
         width: 4,
     };
 
-    // Same seed → same mask
+    // 相同随机种子 → 相同掩码
     let mut rng1 = rand_chacha::ChaCha8Rng::seed_from_u64(42);
     let mut rng2 = rand_chacha::ChaCha8Rng::seed_from_u64(42);
     let out1 = components.forward_step(&images, &input_shape, &mut rng1);
@@ -1163,8 +1163,8 @@ fn test_train_forward_step_determinism() {
     );
 }
 
-/// Integration test: V-JEPA pipeline with spatiotemporal masking, cosine energy,
-/// and Barlow Twins regularization — testing all alternative module combinations.
+/// 集成测试：带时空掩码、余弦能量与 Barlow Twins 正则化的
+/// V-JEPA 流水线——测试所有可替代模块组合。
 #[test]
 fn test_vjepa_full_pipeline_with_alternative_modules() {
     use jepa_vision::video::VJepaConfig;
@@ -1179,12 +1179,12 @@ fn test_vjepa_full_pipeline_with_alternative_modules() {
         &device(),
     );
 
-    // Encode
+    // 编码
     let context_repr = model.context_encoder.forward(&video);
     let target_repr = model.target_encoder.forward(&video);
     assert_eq!(context_repr.seq_len(), 32);
 
-    // Spatiotemporal mask
+    // 时空掩码
     let masking = jepa_core::masking::SpatiotemporalMasking {
         num_targets: 2,
         temporal_extent: (1, 2),
@@ -1199,25 +1199,25 @@ fn test_vjepa_full_pipeline_with_alternative_modules() {
     let mask = masking.generate_mask(&shape, &mut rng);
     assert!(mask.validate().is_ok());
 
-    // Gather and predict
+    // 收集并预测
     let target_gathered = target_repr.gather(&mask.target_indices);
     let num_targets = mask.target_indices.len();
     let target_pos: Tensor<TestBackend, 2> = Tensor::zeros([1, num_targets], &device());
     let predicted = model.predictor.predict(&context_repr, &target_pos, None);
 
-    // Test CosineEnergy (alternative to L2)
+    // 测试 CosineEnergy（L2 的替代）
     let cosine_energy = jepa_core::energy::CosineEnergy.compute(&predicted, &target_gathered);
     let cosine_val: f32 = cosine_energy.value.into_scalar().elem();
     assert!(cosine_val.is_finite(), "cosine energy should be finite");
 
-    // Test SmoothL1Energy (alternative to L2)
+    // 测试 SmoothL1Energy（L2 的替代）
     let smooth_energy =
         jepa_core::energy::SmoothL1Energy::new(1.0).compute(&predicted, &target_gathered);
     let smooth_val: f32 = smooth_energy.value.into_scalar().elem();
     assert!(smooth_val.is_finite(), "smooth L1 energy should be finite");
     assert!(smooth_val >= 0.0, "smooth L1 energy should be non-negative");
 
-    // Test BarlowTwins regularization (alternative to VICReg)
+    // 测试 BarlowTwins 正则化（VICReg 的替代）
     let embed_dim = predicted.embed_dim();
     let pred_flat = predicted.embeddings.reshape([num_targets, embed_dim]);
     let target_flat = target_gathered.embeddings.reshape([num_targets, embed_dim]);
@@ -1227,7 +1227,7 @@ fn test_vjepa_full_pipeline_with_alternative_modules() {
     assert!(bt_total.is_finite(), "Barlow Twins loss should be finite");
 }
 
-/// V-JEPA grid dimensions match config expectations.
+/// V-JEPA 网格维度与配置预期一致。
 #[test]
 fn test_vjepa_grid_dimensions() {
     let config = VitVideoConfig {

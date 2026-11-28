@@ -1,14 +1,14 @@
-//! I-JEPA training loop simulation.
+//! I-JEPA 训练循环模拟。
 //!
-//! Demonstrates the full JEPA training pipeline across crates:
-//! - jepa-core: Masking, energy, EMA, VICReg, config
-//! - jepa-vision: ViT encoder pair + transformer predictor
-//! - jepa-train: Learning rate schedule, metrics, checkpoint metadata
+//! 演示跨 crate 的完整 JEPA 训练流水线：
+//! - jepa-core：掩码、能量、EMA、VICReg、配置
+//! - jepa-vision：ViT 编码器对 + Transformer 预测器
+//! - jepa-train：学习率调度、指标、检查点元数据
 //!
-//! This is a simulation (not real training with backprop) that exercises
-//! the full forward pass and metrics tracking over multiple steps.
+//! 这是一次模拟（并非使用反向传播的真实训练），会在多个步中
+//! 执行完整的前向传播与指标跟踪。
 //!
-//! Run with: `cargo run --example ijepa_train_loop -p jepa-vision`
+//! 运行方式：`cargo run --example ijepa_train_loop -p jepa-vision`
 
 use burn::prelude::*;
 use burn::tensor::ElementConversion;
@@ -33,7 +33,7 @@ fn main() {
 
     let device = burn_ndarray::NdArrayDevice::Cpu;
 
-    // --- Configuration ---
+    // --- 配置 ---
     let train_config = TrainConfig {
         total_steps: 50,
         warmup_steps: 10,
@@ -84,7 +84,7 @@ fn main() {
     println!("  Image: {}x{}, patch grid: {}x{}", 16, 16, grid_h, grid_w);
     println!();
 
-    // --- Initialize ---
+    // --- 初始化 ---
     let model = model_config.init::<B>(&device);
     let masking = BlockMasking {
         num_targets: 2,
@@ -109,14 +109,14 @@ fn main() {
     println!("--- Training Loop ---\n");
 
     for step in 0..train_config.total_steps {
-        // Generate synthetic batch
+        // 生成合成批次
         let images: Tensor<B, 4> = Tensor::random(
             [train_config.batch_size, 3, 16, 16],
             burn::tensor::Distribution::Normal(0.0, 1.0),
             &device,
         );
 
-        // Forward pass
+        // 前向传播
         let mask = masking.generate_mask(&input_shape, &mut rng);
         let context_repr = model.context_encoder.forward(&images);
         let target_repr = model.target_encoder.forward(&images);
@@ -128,14 +128,14 @@ fn main() {
             .predictor
             .predict(&context_repr, &target_positions, None);
 
-        // Target gathering
+        // 目标收集
         let target_slice = target_repr.gather(&mask.target_indices);
 
-        // Energy
+        // 能量
         let energy = L2Energy.compute(&predicted, &target_slice);
         let energy_val: f32 = energy.value.into_scalar().elem();
 
-        // Regularization
+        // 正则化
         let embed_dim = predicted.embed_dim();
         let batch = predicted.batch_size();
         let pred_flat = predicted
@@ -150,14 +150,14 @@ fn main() {
         let reg_val: f32 = vicreg_loss.total().into_scalar().elem();
         let total_loss = energy_val + train_config.regularization_weight as f32 * reg_val;
 
-        // Track metrics
+        // 跟踪指标
         metrics.record(energy_val as f64, reg_val as f64, total_loss as f64);
 
-        // Schedule values
+        // 调度值
         let lr = lr_schedule.get_lr(step);
         let momentum = ema.get_momentum(step);
 
-        // Log interval
+        // 日志间隔
         if (step + 1) % train_config.log_interval == 0 || step == 0 {
             let (avg_e, avg_r, avg_t) = metrics.take_averages();
             println!(
@@ -172,7 +172,7 @@ fn main() {
             );
         }
 
-        // Checkpoint interval
+        // 检查点间隔
         if (step + 1) % train_config.checkpoint_interval == 0 {
             checkpoint.step = step + 1;
             checkpoint.learning_rate = lr;
@@ -187,7 +187,7 @@ fn main() {
         }
     }
 
-    // Final checkpoint
+    // 最终检查点
     checkpoint.step = train_config.total_steps;
     println!();
     println!("--- Training Complete ---");

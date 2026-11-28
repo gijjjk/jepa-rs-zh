@@ -1,6 +1,6 @@
-//! Shared formatting utilities for CLI commands and TUI.
+//! 命令行界面（CLI）与终端用户界面（TUI）共用的格式化工具。
 
-/// Format a parameter count as a human-readable string (e.g. "86M", "1.3B").
+/// 将参数数量格式化为人类可读字符串（例如 "86M"、"1.3B"）。
 pub(crate) fn format_params(count: usize) -> String {
     if count >= 1_000_000_000 {
         format!("{:.1}B", count as f64 / 1e9)
@@ -13,7 +13,7 @@ pub(crate) fn format_params(count: usize) -> String {
     }
 }
 
-/// Truncate a string to `max` characters, appending "..." if truncated.
+/// 将字符串截断至 `max` 个字符，若发生截断则追加 "..."。
 pub(crate) fn truncate(s: &str, max: usize) -> String {
     if s.len() <= max {
         s.to_string()

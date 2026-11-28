@@ -1,87 +1,86 @@
-# Roadmap
+# 路线图
 
-## Current State
+## 当前状态
 
-As of 2026-03-16, `jepa-rs` is alpha. It is suitable for research, local demos,
-and library experimentation. It is not yet suitable for claiming unqualified
-production readiness across every surface.
+截至 2026-03-16，`jepa-rs` 处于 alpha 阶段。它适用于研究、本地演示与库实验。
+尚不适合宣称在每个接口上都无条件达到生产就绪。
 
-## Milestone 1: Release-Candidate Truthfulness
+## 里程碑 1：发布候选的真实性
 
-Goal: make the repo safe to consume as an alpha library and local tooling stack.
+目标：使仓库可作为 alpha 库与本地工具栈安全使用。
 
-Exit criteria:
+退出标准：
 
-- Repo docs and agent context match the actual 7-crate workspace.
-- Verification and release runbooks exist and are accurate.
-- Browser-demo and ONNX limitations are stated honestly in public docs.
-- Workspace gates pass cleanly on a fresh checkout.
+- 仓库文档与 agent 上下文与实际包含 7 个 crate 的工作区一致。
+- 验证与发布运行手册存在且准确。
+- 浏览器演示与 ONNX 的限制在公开文档中如实陈述。
+- 工作区门禁在全新检出上干净通过。
 
-Included:
+包含：
 
-- README, CONTRIBUTING, CHANGELOG, `CLAUDE.md`, and runbook upkeep
-- Caller-facing validation and tests for boundary-heavy demo surfaces
+- README、CONTRIBUTING、CHANGELOG、`CLAUDE.md` 与运行手册的维护
+- 面向调用方、针对边界密集的演示接口的校验与测试
 
-Deferred:
+延后：
 
-- New model features
-- Manifest or CI redesign
+- 新模型特性
+- 清单或持续集成（CI）重设计
 
-Complexity: M
+复杂度：M
 
-## Milestone 2: Strict Video And Runtime Confidence
+## 里程碑 2：严格的视频与运行时信心
 
-Goal: reduce the highest remaining silent-regression risks in non-image paths.
+目标：降低非图像路径中剩余的、最高的静默回归风险。
 
-Exit criteria:
+退出标准：
 
-- Fixture-driven strict video parity exists with CI coverage.
-- ONNX runtime behavior has explicit supported-shape documentation and regression tests.
-- Runtime mismatch errors stay typed and actionable.
+- 存在由夹具驱动的严格视频一致性（parity），并纳入持续集成（CI）覆盖。
+- ONNX 运行时行为具备显式的受支持形状文档与回归测试。
+- 运行时不匹配错误保持类型化且可操作。
 
-Included:
+包含：
 
-- V-JEPA parity fixtures and tests
-- ONNX runtime hardening
-- Documentation updates for supported and unsupported runtime cases
+- V-JEPA 一致性夹具与测试
+- ONNX 运行时加固
+- 关于受支持与不受支持的运行时情形的文档更新
 
-Deferred:
+延后：
 
-- Full browser GPU deployment
-- New training recipes beyond current scope
+- 完整的浏览器 GPU 部署
+- 超出当前范围的新训练配方
 
-Dependencies:
+依赖：
 
-- Stable fixture policy
-- Agreement on acceptable parity tolerances
+- 稳定的夹具策略
+- 就可接受的一致性容差达成一致
 
-Complexity: L
+复杂度：L
 
-## Milestone 3: Browser Demo Backend Selection
+## 里程碑 3：浏览器演示的后端选择
 
-Goal: either ship a validated WebGPU path or keep the browser demo explicitly CPU-only.
+目标：要么交付经过验证的 WebGPU 路径，要么明确将浏览器演示保持为仅 CPU。
 
-Exit criteria:
+退出标准：
 
-- Runtime backend selection is implemented and tested, or the CPU-only path is
-  intentionally locked in with matching UI and docs.
-- At least one browser execution path is documented end to end.
-- Failure modes for unsupported browser environments are explicit.
+- 运行时后端选择已实现并测试，或仅 CPU 路径被有意锁定，并配有相应的 UI 与
+  文档。
+- 至少一条浏览器执行路径具备端到端文档。
+- 不支持的浏览器环境的失败模式已明确。
 
-Included:
+包含：
 
-- `jepa-web` runtime-selection work
-- Browser-facing docs and UX copy
-- Verification notes for local demo execution
+- `jepa-web` 的运行时选择工作
+- 面向浏览器的文档与 UX 文案
+- 本地演示执行的验证说明
 
-Deferred:
+延后：
 
-- Hosted production deployment guarantees
-- Large-model browser training claims
+- 托管生产部署保证
+- 大模型浏览器训练的相关声明
 
-Dependencies:
+依赖：
 
-- Stable WASM build workflow
-- Clear support target for browsers and backends
+- 稳定的 WASM 构建工作流
+- 明确的浏览器与后端支持目标
 
-Complexity: L
+复杂度：L

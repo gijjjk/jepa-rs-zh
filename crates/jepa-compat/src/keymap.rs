@@ -1,27 +1,25 @@
-//! PyTorch → burn parameter key mapping.
+//! PyTorch → burn 参数键映射。
 //!
-//! When loading checkpoints exported from the reference I-JEPA / V-JEPA
-//! PyTorch code, parameter names must be translated to the key paths
-//! used by jepa-rs's burn modules. This module provides the mapping
-//! infrastructure and built-in remap tables for both architectures.
+//! 从参考 I-JEPA / V-JEPA PyTorch 代码导出检查点时，必须将参数名转换为
+//! jepa-rs 的 burn 模块所使用的键路径。本模块提供映射基础设施，
+//! 以及面向两种架构的内置重映射表。
 //!
-//! ## Key conventions
+//! ## 键约定
 //!
-//! | Framework | Example key |
+//! | 框架 | 示例键 |
 //! |-----------|-------------|
 //! | PyTorch | `blocks.{layer}.attn.proj.weight` |
 //! | burn (jepa-rs) | `blocks.{layer}.attn.out_proj.weight` |
 //!
-//! Most keys are identical; only a handful of suffixes differ (e.g.
-//! `proj` → `out_proj`). The [`KeyMapping`] type encapsulates a single
-//! prefix/suffix replacement rule; [`build_remap_table`] combines
-//! multiple rules into a `HashMap<String, String>` for bulk remapping.
+//! 大多数键完全相同；只有少数后缀不同（例如 `proj` → `out_proj`）。
+//! [`KeyMapping`] 类型封装单条前缀/后缀替换规则；[`build_remap_table`]
+//! 将多条规则组合为 `HashMap<String, String>`，用于批量重映射。
 
 use std::collections::HashMap;
 
-/// A mapping rule that transforms a PyTorch key to a burn key.
+/// 将 PyTorch 键转换为 burn 键的映射规则。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_compat::keymap::{KeyMapping, resolve_key};
@@ -35,25 +33,25 @@ use std::collections::HashMap;
 /// ```
 #[derive(Debug, Clone)]
 pub struct KeyMapping {
-    /// PyTorch key pattern (may contain `{layer}` placeholder).
+    /// PyTorch 键模式（可包含 `{layer}` 占位符）。
     pub pytorch_pattern: String,
-    /// Burn target key pattern (may contain `{layer}` placeholder).
+    /// Burn 目标键模式（可包含 `{layer}` 占位符）。
     pub burn_pattern: String,
 }
 
-/// Build the default key mapping for I-JEPA ViT checkpoints.
+/// 为 I-JEPA ViT 检查点构建默认键映射。
 ///
-/// Maps from Facebook Research's I-JEPA state_dict format to
-/// jepa-rs VitEncoder parameter paths.
+/// 将 Facebook Research 的 I-JEPA state_dict 格式映射到
+/// jepa-rs VitEncoder 参数路径。
 pub fn ijepa_vit_keymap() -> Vec<KeyMapping> {
     vec![
-        // Patch embedding
+        // 图块（patch）嵌入（embedding）
         km("patch_embed.proj.weight", "patch_embed.projection.weight"),
         km("patch_embed.proj.bias", "patch_embed.projection.bias"),
-        // Final layer norm
+        // 最终层归一化
         km("norm.weight", "norm.weight"),
         km("norm.bias", "norm.bias"),
-        // Transformer blocks (parameterized by layer index)
+        // Transformer 块（以层索引为参数）
         km("blocks.{L}.norm1.weight", "blocks.{L}.norm1.weight"),
         km("blocks.{L}.norm1.bias", "blocks.{L}.norm1.bias"),
         km("blocks.{L}.attn.qkv.weight", "blocks.{L}.attn.qkv.weight"),
@@ -72,13 +70,13 @@ pub fn ijepa_vit_keymap() -> Vec<KeyMapping> {
     ]
 }
 
-/// Build the key mapping for V-JEPA video encoder checkpoints.
+/// 为 V-JEPA 视频编码器检查点构建键映射。
 ///
-/// V-JEPA uses the same ViT structure but may prefix with `encoder.`
-/// or `module.` depending on the checkpoint source.
+/// V-JEPA 使用相同的 ViT 结构，但根据检查点来源，
+/// 可能带有 `encoder.` 或 `module.` 前缀。
 pub fn vjepa_vit_keymap() -> Vec<KeyMapping> {
     let mut mappings = ijepa_vit_keymap();
-    // V-JEPA 2 uses tubelet embedding instead of 2D patch embed
+    // V-JEPA 2 使用 tubelet 嵌入而非 2D 图块嵌入
     mappings.push(km(
         "patch_embed.proj.weight",
         "tubelet_embed.projection.weight",
@@ -94,11 +92,11 @@ fn km(pytorch: &str, burn: &str) -> KeyMapping {
     }
 }
 
-/// Resolve a PyTorch key to its burn equivalent using the provided mappings.
+/// 使用提供的映射将 PyTorch 键解析为其 burn 等价键。
 ///
-/// Returns `None` if no mapping matches the key.
+/// 若无映射与该键匹配，则返回 `None`。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_compat::keymap::{ijepa_vit_keymap, resolve_key};
@@ -123,19 +121,19 @@ pub fn resolve_key(pytorch_key: &str, mappings: &[KeyMapping]) -> Option<String>
     None
 }
 
-/// Try to match a pytorch key against a pattern with `{L}` layer placeholders.
+/// 尝试将 pytorch 键与包含 `{L}` 层占位符的模式进行匹配。
 ///
-/// If the pattern matches, substitute the layer index into the burn pattern.
+/// 若模式匹配，则将层索引代入 burn 模式。
 fn try_match(pytorch_pattern: &str, burn_pattern: &str, key: &str) -> Option<String> {
     if !pytorch_pattern.contains("{L}") {
-        // Exact match
+        // 精确匹配
         if key == pytorch_pattern {
             return Some(burn_pattern.to_string());
         }
         return None;
     }
 
-    // Pattern has {L} — extract the layer index
+    // 模式包含 {L} —— 提取层索引
     let parts: Vec<&str> = pytorch_pattern.split("{L}").collect();
     if parts.len() != 2 {
         return None;
@@ -148,7 +146,7 @@ fn try_match(pytorch_pattern: &str, burn_pattern: &str, key: &str) -> Option<Str
         return None;
     }
 
-    // Extract the layer index between prefix and suffix
+    // 提取前缀与后缀之间的层索引
     let mid = &key[prefix.len()..key.len() - suffix.len()];
     if mid.parse::<usize>().is_err() {
         return None;
@@ -157,12 +155,12 @@ fn try_match(pytorch_pattern: &str, burn_pattern: &str, key: &str) -> Option<Str
     Some(burn_pattern.replace("{L}", mid))
 }
 
-/// Strip common checkpoint prefixes from keys.
+/// 从键中剥离常见检查点前缀。
 ///
-/// PyTorch checkpoints often wrap models with `module.`, `encoder.`,
-/// or `backbone.` prefixes. This function strips them recursively.
+/// PyTorch 检查点通常用 `module.`、`encoder.` 或 `backbone.` 前缀
+/// 包裹模型。本函数递归剥离这些前缀。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_compat::keymap::strip_prefix;
@@ -175,16 +173,16 @@ pub fn strip_prefix(key: &str) -> &str {
     let prefixes = ["module.", "encoder.", "backbone.", "model."];
     for prefix in &prefixes {
         if let Some(stripped) = key.strip_prefix(prefix) {
-            return strip_prefix(stripped); // Recurse for nested prefixes
+            return strip_prefix(stripped); // 递归处理嵌套前缀
         }
     }
     key
 }
 
-/// Build a full key remapping table from a set of PyTorch keys.
+/// 根据一组 PyTorch 键构建完整的键重映射表。
 ///
-/// Returns a map from original PyTorch key → burn parameter name.
-/// Keys that don't match any mapping are collected in the second return value.
+/// 返回从原始 PyTorch 键 → burn 参数名的映射。
+/// 未匹配任何映射的键会收集在第二个返回值中。
 pub fn build_remap_table(
     pytorch_keys: &[String],
     mappings: &[KeyMapping],
@@ -281,7 +279,7 @@ mod tests {
     #[test]
     fn test_ijepa_keymap_covers_all_layer_params() {
         let mappings = ijepa_vit_keymap();
-        // A typical I-JEPA layer has these keys
+        // 典型的 I-JEPA 层具有这些键
         let layer_keys = [
             "blocks.3.norm1.weight",
             "blocks.3.norm1.bias",
@@ -327,13 +325,13 @@ mod tests {
         assert!(unmapped.is_empty());
     }
 
-    // --- Property-based tests ---
+    // --- 基于属性的测试 ---
     use proptest::prelude::*;
 
     proptest! {
         #[test]
         fn prop_strip_prefix_idempotent(key in "[a-z.]+") {
-            // Once stripped, stripping again should not change anything
+            // 剥离一次后，再次剥离不应产生任何变化
             let stripped = strip_prefix(&key);
             let double_stripped = strip_prefix(stripped);
             prop_assert_eq!(stripped, double_stripped);
@@ -383,7 +381,7 @@ mod tests {
                 .map(|i| format!("blocks.{i}.norm1.weight"))
                 .collect();
             let (remap, unmapped) = build_remap_table(&keys, &mappings);
-            // Every key should be either remapped or unmapped
+            // 每个键都应被重映射或标记为未映射
             prop_assert_eq!(
                 remap.len() + unmapped.len(),
                 keys.len(),

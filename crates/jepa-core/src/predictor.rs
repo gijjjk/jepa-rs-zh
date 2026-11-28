@@ -1,8 +1,7 @@
-//! Predictor trait for JEPA.
+//! JEPA 的预测器 trait。
 //!
-//! The predictor is the *generative* component of JEPA. Given the context
-//! encoder's output and a set of target positions, it predicts what the
-//! target encoder would produce for those positions.
+//! 预测器是 JEPA 的*生成*组件。给定上下文编码器的输出与一组目标位置，
+//! 它预测目标编码器在这些位置上会产生的输出。
 //!
 //! ```text
 //! context representation ──┐
@@ -13,40 +12,37 @@
 //!                    └────────────┘
 //! ```
 //!
-//! In I-JEPA and V-JEPA the predictor is a narrow transformer that
-//! cross-attends from learnable prediction tokens to the context. The
-//! optional latent variable `z` supports stochastic (energy-based)
-//! prediction, where the model captures multi-modal uncertainty.
+//! 在 I-JEPA 与 V-JEPA 中，预测器是一个窄 Transformer，它从可学习的预测
+//! token 交叉注意力到上下文。可选的潜变量 `z` 支持随机（基于能量的）
+//! 预测，使模型能够刻画多模态不确定性。
 //!
-//! See [`crate::energy`] for functions that measure prediction quality.
+//! 度量预测质量的函数见 [`crate::energy`]。
 
 use burn::tensor::{backend::Backend, Tensor};
 
 use crate::types::Representation;
 
-/// Trait for JEPA predictors.
+/// JEPA 预测器的 trait。
 ///
-/// A predictor takes the context encoder's output and predicts the
-/// target encoder's output at specified positions. This is the core
-/// generative component of JEPA — the only part that is trained with
-/// gradients in the standard JEPA loop.
+/// 预测器接收上下文编码器的输出，并预测目标编码器在指定位置上的输出。
+/// 这是 JEPA 的核心生成组件——在标准 JEPA 循环中唯一使用梯度训练的部分。
 ///
-/// Concrete implementations:
-/// - [`jepa_vision::TransformerPredictor`](../../jepa_vision/image/struct.TransformerPredictor.html) — narrow cross-attention predictor (I-JEPA / V-JEPA)
+/// 具体实现：
+/// - [`jepa_vision::TransformerPredictor`](../../jepa_vision/image/struct.TransformerPredictor.html) — 窄交叉注意力预测器（I-JEPA / V-JEPA）
 ///
-/// # Type parameters
+/// # 类型参数
 ///
-/// - `B` — burn backend
+/// - `B` — burn 后端
 pub trait Predictor<B: Backend> {
-    /// Predict target representation from context representation.
+    /// 根据上下文表示预测目标表示。
     ///
-    /// # Arguments
-    /// * `context` - Representation from the context encoder. Shape: `[batch, ctx_seq_len, embed_dim]`
-    /// * `target_positions` - Positions of the target tokens to predict. Shape: `[batch, num_targets]`
-    /// * `latent` - Optional latent variable z for stochastic predictions. Shape: `[batch, latent_dim]`
+    /// # 参数
+    /// * `context` - 来自上下文编码器的表示。形状：`[batch, ctx_seq_len, embed_dim]`
+    /// * `target_positions` - 待预测目标 token 的位置。形状：`[batch, num_targets]`
+    /// * `latent` - 用于随机预测的可选潜变量 z。形状：`[batch, latent_dim]`
     ///
-    /// # Returns
-    /// Predicted representation at the target positions. Shape: `[batch, num_targets, embed_dim]`
+    /// # 返回值
+    /// 目标位置上的预测表示。形状：`[batch, num_targets, embed_dim]`
     fn predict(
         &self,
         context: &Representation<B>,
@@ -63,7 +59,7 @@ mod tests {
 
     type TestBackend = NdArray<f32>;
 
-    /// A trivial predictor that returns zeros for testing.
+    /// 用于测试的简单预测器，返回全零。
     struct ZeroPredictor {
         embed_dim: usize,
     }

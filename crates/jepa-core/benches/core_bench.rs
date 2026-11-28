@@ -1,6 +1,6 @@
-//! Criterion benchmarks for jepa-core operations.
+//! jepa-core 各操作的 Criterion 基准测试。
 //!
-//! Run with: `cargo bench -p jepa-core`
+//! 运行方式：`cargo bench -p jepa-core`
 
 use std::hint::black_box;
 
@@ -31,7 +31,7 @@ fn make_repr(batch: usize, seq_len: usize, embed_dim: usize) -> Representation<B
     ))
 }
 
-// --- Energy Function Benchmarks ---
+// --- 能量函数基准测试 ---
 
 fn bench_l2_energy(c: &mut Criterion) {
     let mut group = c.benchmark_group("energy/l2");
@@ -90,7 +90,7 @@ fn bench_smooth_l1_energy(c: &mut Criterion) {
     });
 }
 
-// --- Masking Benchmarks ---
+// --- 掩码基准测试 ---
 
 fn bench_block_masking(c: &mut Criterion) {
     let mut group = c.benchmark_group("masking/block");
@@ -119,7 +119,7 @@ fn bench_block_masking(c: &mut Criterion) {
     group.finish();
 }
 
-// --- EMA Benchmarks ---
+// --- EMA 基准测试 ---
 
 fn bench_ema_scalar(c: &mut Criterion) {
     let ema = Ema::new(0.996);
@@ -159,7 +159,7 @@ fn bench_ema_tensor(c: &mut Criterion) {
     group.finish();
 }
 
-// --- VICReg Benchmarks ---
+// --- VICReg 基准测试 ---
 
 fn bench_vicreg(c: &mut Criterion) {
     let mut group = c.benchmark_group("vicreg");

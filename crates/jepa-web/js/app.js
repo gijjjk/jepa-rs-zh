@@ -1,13 +1,13 @@
-// app.js — Main UI orchestration for the jepa-rs browser demo.
+// app.js — jepa-rs 浏览器演示的主界面编排。
 
-// State
+// 状态
 let isTraining = false;
 let trainingTimer = null;
 let startTime = null;
 let totalStepsConfig = 200;
 let wasmReady = false;
 
-// ─── Initialization ───────────────────────────────────────────
+// ─── 初始化 ───────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
     initTabs();
@@ -16,11 +16,11 @@ document.addEventListener('DOMContentLoaded', () => {
     initTrainingControls();
     initInferenceControls();
 
-    // Wait for WASM to load, then initialize.
+    // 等待 WASM 加载完成后再初始化。
     if (typeof init_demo === 'function') {
         onWasmReady();
     } else {
-        // Trunk injects the WASM init; poll until available.
+        // Trunk 注入 WASM 初始化代码；轮询直至其可用。
         const poll = setInterval(() => {
             if (typeof init_demo === 'function') {
                 clearInterval(poll);
@@ -35,7 +35,7 @@ function onWasmReady() {
     init_demo();
     console.log('[app] WASM module ready');
 
-    // Auto-create a default session.
+    // 自动创建默认会话。
     const config = getTrainingConfig();
     try {
         const infoJson = create_training_session(JSON.stringify(config));
@@ -46,7 +46,7 @@ function onWasmReady() {
     }
 }
 
-// ─── Tab Navigation ───────────────────────────────────────────
+// ─── 标签页导航 ───────────────────────────────────────────
 
 function initTabs() {
     document.querySelectorAll('.tab').forEach(tab => {
@@ -65,7 +65,7 @@ function initTabs() {
     });
 }
 
-// ─── Training Controls ────────────────────────────────────────
+// ─── 训练控件 ────────────────────────────────────────
 
 function initTrainingControls() {
     document.getElementById('btn-start').addEventListener('click', startTraining);
@@ -88,7 +88,7 @@ function startTraining() {
     if (!wasmReady) return;
 
     if (!isTraining) {
-        // Create fresh session if step is 0.
+        // 若步数为 0，则创建新会话。
         const currentStep = get_current_step();
         if (currentStep === 0) {
             const config = getTrainingConfig();
@@ -170,7 +170,7 @@ function runTrainingLoop() {
         return;
     }
 
-    // Yield to browser, then continue.
+    // 让出主线程给浏览器，然后继续。
     trainingTimer = requestAnimationFrame(runTrainingLoop);
 }
 
@@ -205,7 +205,7 @@ function displayModelInfo(info) {
         `Channels:   ${info.in_channels}`;
 }
 
-// ─── Inference Controls ───────────────────────────────────────
+// ─── 推理控件 ───────────────────────────────────────
 
 function initInferenceControls() {
     document.getElementById('btn-run-inference').addEventListener('click', runPatternInference);
@@ -243,7 +243,7 @@ function runPatternInference() {
 function runDrawingInference() {
     if (!wasmReady) return;
 
-    // tiny_test uses 1 channel, 8x8 images.
+    // tiny_test 使用 1 个通道、8x8 图像。
     const pixels = getCanvasPixelsCHW('draw-canvas', 1, 8, 8);
     const t0 = performance.now();
 

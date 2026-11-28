@@ -1,8 +1,8 @@
-//! Object-level dynamics predictor for C-JEPA world models.
+//! C-JEPA 世界模型的对象级动力学预测器。
 //!
-//! Provides [`ObjectDynamicsPredictor`] — a transformer-based dynamics
-//! model that predicts the next state of object-centric representations
-//! given the current state and an action.
+//! 提供 [`ObjectDynamicsPredictor`] —— 一种基于 transformer 的动力学
+//! 模型，它在给定当前状态和动作的情况下，预测以对象为中心表示的
+//! 下一状态。
 //!
 //! ```text
 //! [object slots]  ──► input_proj ──┐
@@ -10,15 +10,15 @@
 //! [action]        ──► action_proj ─┘
 //! ```
 //!
-//! This module implements [`ActionConditionedPredictor`] and can be used
-//! directly with [`WorldModel`](crate::WorldModel) and
-//! [`RandomShootingPlanner`](crate::RandomShootingPlanner) for CEM-based
-//! planning in object-representation space.
+//! 本模块实现 [`ActionConditionedPredictor`]，可直接与
+//! [`WorldModel`](crate::WorldModel) 和
+//! [`RandomShootingPlanner`](crate::RandomShootingPlanner) 配合，
+//! 在对象表示空间中进行基于 CEM 的规划。
 //!
-//! The ~98% token reduction (7 object slots vs ~196 patch tokens) makes
-//! planning dramatically cheaper than patch-based world models.
+//! 约 98% 的 token（词元）缩减（7 个对象槽位对比约 196 个图块（patch）token），
+//! 使规划比基于图块的世界模型便宜得多。
 //!
-//! Reference: Nam et al. (2025), *Causal-JEPA*, §4.3 — CEM planning.
+//! 参考：Nam 等（2025），*Causal-JEPA*，§4.3 —— CEM 规划。
 
 use burn::module::Module;
 use burn::nn::{LayerNorm, LayerNormConfig, Linear, LinearConfig};
@@ -30,7 +30,7 @@ use jepa_core::types::Representation;
 use crate::action::{Action, ActionConditionedPredictor};
 
 // ---------------------------------------------------------------------------
-// Transformer block (self-contained for jepa-world)
+// Transformer 块（jepa-world 自包含）
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
@@ -56,7 +56,7 @@ impl DynamicsBlockConfig {
     }
 }
 
-/// Pre-norm transformer block for dynamics prediction.
+/// 用于动力学预测的预归一化 transformer 块。
 #[derive(Module, Debug)]
 struct DynamicsBlock<B: Backend> {
     norm1: LayerNorm<B>,
@@ -74,7 +74,7 @@ impl<B: Backend> DynamicsBlock<B> {
         let [batch, seq_len, _] = x.dims();
         let embed_dim = self.num_heads * self.head_dim;
 
-        // Pre-norm self-attention
+        // 预归一化自注意力
         let residual = x.clone();
         let x_norm = self.norm1.forward(x);
         let qkv = self.qkv.forward(x_norm);
@@ -103,7 +103,7 @@ impl<B: Backend> DynamicsBlock<B> {
             .reshape([batch, seq_len, embed_dim]);
         let x = residual + self.out_proj.forward(out);
 
-        // Pre-norm MLP
+        // 预归一化 MLP
         let residual = x.clone();
         let mlp_out = self.fc2.forward(burn::tensor::activation::gelu(
             self.fc1.forward(self.norm2.forward(x)),
@@ -116,9 +116,9 @@ impl<B: Backend> DynamicsBlock<B> {
 // ObjectDynamicsPredictor
 // ---------------------------------------------------------------------------
 
-/// Configuration for [`ObjectDynamicsPredictor`].
+/// [`ObjectDynamicsPredictor`] 的配置。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_world::object_dynamics::ObjectDynamicsPredictorConfig;
@@ -129,22 +129,22 @@ impl<B: Backend> DynamicsBlock<B> {
 /// ```
 #[derive(Debug, Clone)]
 pub struct ObjectDynamicsPredictorConfig {
-    /// Object slot dimension (input and output).
+    /// 对象槽位维度（输入和输出）。
     pub slot_dim: usize,
-    /// Action dimension.
+    /// 动作维度。
     pub action_dim: usize,
-    /// Internal transformer embedding dimension.
+    /// 内部 transformer 嵌入维度。
     pub embed_dim: usize,
-    /// Number of transformer layers.
+    /// Transformer 层数。
     pub num_layers: usize,
-    /// Number of attention heads.
+    /// 注意力头数。
     pub num_heads: usize,
-    /// MLP hidden dimension.
+    /// MLP 隐藏维度。
     pub mlp_dim: usize,
 }
 
 impl ObjectDynamicsPredictorConfig {
-    /// C-JEPA reference config.
+    /// C-JEPA 参考配置。
     pub fn cjepa_reference() -> Self {
         Self {
             slot_dim: 128,
@@ -156,7 +156,7 @@ impl ObjectDynamicsPredictorConfig {
         }
     }
 
-    /// Minimal config for unit tests.
+    /// 用于单元测试的最小配置。
     pub fn tiny_test() -> Self {
         Self {
             slot_dim: 16,
@@ -168,7 +168,7 @@ impl ObjectDynamicsPredictorConfig {
         }
     }
 
-    /// Initialize an [`ObjectDynamicsPredictor`] module.
+    /// 初始化 [`ObjectDynamicsPredictor`] 模块。
     pub fn init<B: Backend>(&self, device: &B::Device) -> ObjectDynamicsPredictor<B> {
         let slot_proj = LinearConfig::new(self.slot_dim, self.embed_dim).init(device);
         let action_proj = LinearConfig::new(self.action_dim, self.embed_dim).init(device);
@@ -198,12 +198,10 @@ impl ObjectDynamicsPredictorConfig {
     }
 }
 
-/// Transformer-based dynamics predictor for object-centric world models.
+/// 用于以对象为中心的世界模型的基于 transformer 的动力学预测器。
 ///
-/// Given object slots representing the current state and an action,
-/// predicts the next state's object slots. The action is projected to
-/// the transformer embedding dimension and concatenated as an
-/// additional token in the input sequence.
+/// 在给定表示当前状态的对象槽位和动作的情况下，预测下一状态的对象槽位。
+/// 动作被投影到 transformer 嵌入维度，并作为额外 token 拼接到输入序列中。
 ///
 /// ```text
 /// slot_tokens = SlotProj(object_slots)  [B, N_slots, D]
@@ -214,29 +212,29 @@ impl ObjectDynamicsPredictorConfig {
 /// ```
 #[derive(Module, Debug)]
 pub struct ObjectDynamicsPredictor<B: Backend> {
-    /// Project object slots to transformer dimension.
+    /// 将对象槽位投影到 transformer 维度。
     slot_proj: Linear<B>,
-    /// Project action to transformer dimension.
+    /// 将动作投影到 transformer 维度。
     action_proj: Linear<B>,
-    /// Transformer layers.
+    /// Transformer 层。
     blocks: Vec<DynamicsBlock<B>>,
-    /// Final layer norm.
+    /// 最终层归一化。
     norm: LayerNorm<B>,
-    /// Project back to slot dimension.
+    /// 投影回槽位维度。
     output_proj: Linear<B>,
-    /// Slot dimension (for output extraction).
+    /// 槽位维度（用于输出提取）。
     slot_dim: usize,
 }
 
 impl<B: Backend> ObjectDynamicsPredictor<B> {
-    /// Forward pass: predict next object slots from current state and action.
+    /// 前向传播：根据当前状态和动作预测下一对象槽位。
     ///
-    /// # Arguments
-    /// * `current_slots` - Current object slots. Shape: `[B, N_slots, slot_dim]`
-    /// * `action` - Action tensor. Shape: `[B, action_dim]`
+    /// # 参数
+    /// * `current_slots` - 当前对象槽位。形状：`[B, N_slots, slot_dim]`
+    /// * `action` - 动作张量。形状：`[B, action_dim]`
     ///
-    /// # Returns
-    /// Predicted next object slots. Shape: `[B, N_slots, slot_dim]`
+    /// # 返回
+    /// 预测的下一对象槽位。形状：`[B, N_slots, slot_dim]`
     pub fn predict_forward(
         &self,
         current_slots: &Tensor<B, 3>,
@@ -244,24 +242,24 @@ impl<B: Backend> ObjectDynamicsPredictor<B> {
     ) -> Tensor<B, 3> {
         let [batch, num_slots, _] = current_slots.dims();
 
-        // Project slots and action
+        // 投影槽位和动作
         let slot_tokens = self.slot_proj.forward(current_slots.clone()); // [B, N, D]
         let action_token = self
             .action_proj
             .forward(action.clone())
             .unsqueeze_dim::<3>(1); // [B, 1, D]
 
-        // Concatenate: [slots; action]
+        // 拼接：[slots; action]
         let x = Tensor::cat(vec![slot_tokens, action_token], 1); // [B, N+1, D]
 
-        // Run transformer
+        // 运行 transformer
         let mut x = x;
         for block in &self.blocks {
             x = block.forward(x);
         }
         x = self.norm.forward(x);
 
-        // Extract slot tokens (drop action token) and project back
+        // 提取槽位 token（丢弃动作 token）并投影回去
         let embed_dim = x.dims()[2];
         let slot_out = x.slice([0..batch, 0..num_slots, 0..embed_dim]);
         self.output_proj.forward(slot_out)
@@ -280,7 +278,7 @@ impl<B: Backend> ActionConditionedPredictor<B> for ObjectDynamicsPredictor<B> {
 }
 
 // ---------------------------------------------------------------------------
-// Tests
+// 测试
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -318,7 +316,7 @@ mod tests {
         let action: Tensor<TestBackend, 2> = Tensor::zeros([2, 4], &device());
         let next = predictor.predict_forward(&slots, &action);
 
-        assert_eq!(next.dims(), [2, 5, 16]); // same shape as input slots
+        assert_eq!(next.dims(), [2, 5, 16]); // 与输入槽位形状相同
     }
 
     #[test]
@@ -412,9 +410,9 @@ mod tests {
         ];
 
         let trajectory = model.rollout(&initial, &actions);
-        assert_eq!(trajectory.len(), 3); // initial + 2 predicted
+        assert_eq!(trajectory.len(), 3); // 初始 + 2 个预测
 
-        // States should change with actions
+        // 状态应随动作变化
         let diff: f32 = (trajectory[0].embeddings.clone() - trajectory[1].embeddings.clone())
             .abs()
             .sum()

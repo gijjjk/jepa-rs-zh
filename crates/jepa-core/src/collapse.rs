@@ -1,58 +1,55 @@
-//! Collapse prevention regularizers for JEPA.
+//! JEPA 的坍缩（collapse）预防正则化器。
 //!
-//! Without regularization, joint-embedding models can *collapse* — all
-//! inputs map to the same constant representation, achieving zero energy
-//! but encoding zero information. While EMA target updates (see
-//! [`crate::ema`]) provide implicit regularization, explicit terms
-//! strengthen the guarantee:
+//! 若不进行正则化，联合嵌入模型可能发生*坍缩*——所有输入都映射到同一个
+//! 常量表示，能量为零却不携带任何信息。EMA 目标更新（见
+//! [`crate::ema`]）提供隐式正则化，而显式项可进一步强化这一保证：
 //!
-//! | Regularizer | Strategy | Reference |
+//! | 正则化器 | 策略 | 参考 |
 //! |-------------|----------|-----------|
-//! | [`VICReg`] | Variance + Invariance + Covariance | Bardes et al. (2022) |
-//! | [`BarlowTwins`] | Cross-correlation → identity matrix | Zbontar et al. (2021) |
+//! | [`VICReg`] | 方差 + 不变性 + 协方差 | Bardes 等（2022） |
+//! | [`BarlowTwins`] | 互相关 → 单位矩阵 | Zbontar 等（2021） |
 //!
-//! Both implement [`CollapseRegularizer`] and return a scalar loss term
-//! to be added to the energy loss during training.
+//! 两者均实现 [`CollapseRegularizer`]，返回标量损失项，
+//! 在训练中加到能量损失上。
 
 use burn::tensor::{backend::Backend, Tensor};
 
-/// Trait for collapse prevention regularizers.
+/// 坍缩预防正则化器的 trait。
 ///
-/// Collapse regularizers add a loss term that prevents all representations
-/// from converging to the same point in embedding space.
+/// 坍缩正则化器添加损失项，防止所有表示都收敛到嵌入空间中的同一点。
 pub trait CollapseRegularizer<B: Backend> {
-    /// Compute the regularization loss.
+    /// 计算正则化损失。
     ///
-    /// # Arguments
-    /// * `z_a` - First set of representations. Shape: `[batch, embed_dim]`
-    /// * `z_b` - Second set of representations. Shape: `[batch, embed_dim]`
+    /// # 参数
+    /// * `z_a` - 第一组表示。形状：`[batch, embed_dim]`
+    /// * `z_b` - 第二组表示。形状：`[batch, embed_dim]`
     ///
-    /// # Returns
-    /// A scalar loss tensor (higher means more collapse detected).
+    /// # 返回值
+    /// 标量损失张量（越大表示检测到的坍缩越严重）。
     fn loss(&self, z_a: &Tensor<B, 2>, z_b: &Tensor<B, 2>) -> Tensor<B, 1>;
 }
 
-/// VICReg regularization loss components.
+/// VICReg 正则化损失的各分量。
 ///
-/// Contains the three VICReg terms for inspection and logging.
+/// 包含三个 VICReg 项，便于检查与记录。
 #[derive(Debug, Clone)]
 pub struct VICRegLoss<B: Backend> {
-    /// Invariance: MSE between paired representations.
+    /// 不变性：配对表示之间的均方误差（MSE）。
     pub invariance: Tensor<B, 1>,
-    /// Variance: hinge loss on per-dimension standard deviation.
+    /// 方差：各维度标准差上的合页损失（hinge loss）。
     pub variance: Tensor<B, 1>,
-    /// Covariance: penalty on off-diagonal covariance elements.
+    /// 协方差：对协方差矩阵非对角元素的惩罚。
     pub covariance: Tensor<B, 1>,
 }
 
 impl<B: Backend> VICRegLoss<B> {
-    /// Total weighted loss: invariance + variance + covariance.
+    /// 加权总损失：不变性 + 方差 + 协方差。
     pub fn total(&self) -> Tensor<B, 1> {
         self.invariance.clone() + self.variance.clone() + self.covariance.clone()
     }
 }
 
-/// VICReg (Variance-Invariance-Covariance Regularization).
+/// VICReg（方差-不变性-协方差正则化）。
 ///
 /// ```text
 /// L_VICReg = λ · L_inv + μ · L_var + ν · L_cov
@@ -62,10 +59,10 @@ impl<B: Backend> VICRegLoss<B> {
 /// L_cov = (1/D) Σᵢ≠ⱼ Cᵢⱼ²                  (covariance: dimensions are decorrelated)
 /// ```
 ///
-/// Reference: Bardes, A. et al. (2022), *VICReg: Variance-Invariance-Covariance
-/// Regularization for Self-Supervised Learning*, ICLR.
+/// 参考：Bardes, A. 等（2022），*VICReg: Variance-Invariance-Covariance
+/// Regularization for Self-Supervised Learning*，ICLR。
 ///
-/// # Example
+/// # 示例
 ///
 /// ```
 /// use jepa_core::collapse::{VICReg, CollapseRegularizer};
@@ -94,15 +91,15 @@ impl<B: Backend> VICRegLoss<B> {
 /// ```
 #[derive(Debug, Clone)]
 pub struct VICReg {
-    /// Weight for the invariance term (default: 25.0).
+    /// 不变性项的权重（默认：25.0）。
     pub lambda_inv: f64,
-    /// Weight for the variance term (default: 25.0).
+    /// 方差项的权重（默认：25.0）。
     pub mu_var: f64,
-    /// Weight for the covariance term (default: 1.0).
+    /// 协方差项的权重（默认：1.0）。
     pub nu_cov: f64,
-    /// Target standard deviation for variance hinge loss (default: 1.0).
+    /// 方差合页损失的目标标准差（默认：1.0）。
     pub gamma: f64,
-    /// Epsilon for numerical stability (default: 1e-4).
+    /// 用于数值稳定性的 epsilon（默认：1e-4）。
     pub eps: f64,
 }
 
@@ -119,27 +116,27 @@ impl Default for VICReg {
 }
 
 impl VICReg {
-    /// Compute the decomposed VICReg loss.
+    /// 计算分解后的 VICReg 损失。
     ///
-    /// Returns individual variance, invariance, and covariance terms
-    /// for inspection. Use [`VICRegLoss::total`] for the combined loss.
+    /// 返回单独的不变性、方差与协方差项，便于检查。
+    /// 合计损失请使用 [`VICRegLoss::total`]。
     ///
-    /// # Arguments
-    /// * `z_a` - Representations from branch A. Shape: `[batch, embed_dim]`
-    /// * `z_b` - Representations from branch B. Shape: `[batch, embed_dim]`
+    /// # 参数
+    /// * `z_a` - 分支 A 的表示。形状：`[batch, embed_dim]`
+    /// * `z_b` - 分支 B 的表示。形状：`[batch, embed_dim]`
     pub fn compute<B: Backend>(&self, z_a: &Tensor<B, 2>, z_b: &Tensor<B, 2>) -> VICRegLoss<B> {
         let device = z_a.device();
         let [batch, embed_dim] = z_a.dims();
         let n = batch as f64;
 
-        // --- Invariance: MSE between paired representations ---
+        // --- 不变性：配对表示之间的 MSE ---
         let diff = z_a.clone() - z_b.clone();
         let inv_loss = (diff.clone() * diff).mean().reshape([1]);
 
-        // --- Variance: hinge loss on std dev ---
+        // --- 方差：标准差上的合页损失 ---
         let var_loss = self.variance_loss(z_a, n, &device) + self.variance_loss(z_b, n, &device);
 
-        // --- Covariance: off-diagonal elements should be zero ---
+        // --- 协方差：非对角元素应趋于零 ---
         let cov_loss =
             self.covariance_loss(z_a, n, embed_dim) + self.covariance_loss(z_b, n, embed_dim);
 
@@ -156,16 +153,16 @@ impl VICReg {
         n: f64,
         device: &B::Device,
     ) -> Tensor<B, 1> {
-        // Compute per-dimension variance: var = E[(x - mean)^2]
+        // 计算各维度方差：var = E[(x - mean)^2]
         let mean = z.clone().mean_dim(0); // [1, embed_dim]
         let centered = z.clone() - mean;
         let var = (centered.clone() * centered).sum_dim(0) / (n - 1.0).max(1.0); // [1, embed_dim]
         let std = (var + self.eps).sqrt();
 
-        // Hinge: max(0, gamma - std)
+        // 合页：max(0, gamma - std)
         let gamma_tensor: Tensor<B, 2> = Tensor::full(std.dims(), self.gamma, device);
         let hinge = (gamma_tensor - std).clamp_min(0.0);
-        // mean() on [1, embed_dim] → reshape to [1]
+        // 对 [1, embed_dim] 求 mean() → 再 reshape 为 [1]
         hinge.mean().reshape([1])
     }
 
@@ -175,18 +172,18 @@ impl VICReg {
         n: f64,
         embed_dim: usize,
     ) -> Tensor<B, 1> {
-        // Center the representations
+        // 对表示去中心化
         let mean = z.clone().mean_dim(0); // [1, embed_dim]
         let centered = z.clone() - mean; // [batch, embed_dim]
 
-        // Covariance matrix: C = (1/N) * Z^T Z
+        // 协方差矩阵：C = (1/N) * Z^T Z
         let cov = centered.clone().transpose().matmul(centered) / (n - 1.0).max(1.0); // [embed_dim, embed_dim]
 
-        // Zero out diagonal (we only penalize off-diagonal)
+        // 将对角线置零（只惩罚非对角元素）
         let diag_mask = Tensor::eye(embed_dim, &cov.device()); // [embed_dim, embed_dim]
         let off_diag = cov * (diag_mask.neg() + 1.0);
 
-        // Sum of squared off-diagonal elements, normalized → reshape to [1]
+        // 非对角元素的平方和，归一化 → reshape 为 [1]
         ((off_diag.clone() * off_diag).sum() / embed_dim as f64).reshape([1])
     }
 }
@@ -197,7 +194,7 @@ impl<B: Backend> CollapseRegularizer<B> for VICReg {
     }
 }
 
-/// Barlow Twins regularization.
+/// Barlow Twins 正则化。
 ///
 /// ```text
 /// L_BT = Σᵢ (1 − Cᵢᵢ)² + λ · Σᵢ≠ⱼ Cᵢⱼ²
@@ -205,17 +202,17 @@ impl<B: Backend> CollapseRegularizer<B> for VICReg {
 /// C = Z̃ᵃᵀ · Z̃ᵇ / N     (cross-correlation of standardized representations)
 /// ```
 ///
-/// Drives the cross-correlation matrix C toward the identity: diagonal
-/// elements → 1 (invariance), off-diagonal → 0 (redundancy reduction).
+/// 驱使互相关矩阵 C 趋近单位矩阵：对角元素 → 1（不变性），
+/// 非对角元素 → 0（冗余消除）。
 ///
-/// Reference: Zbontar et al. (2021), *Barlow Twins: Self-Supervised Learning
-/// via Redundancy Reduction*, ICML.
+/// 参考：Zbontar 等（2021），*Barlow Twins: Self-Supervised Learning
+/// via Redundancy Reduction*，ICML。
 #[derive(Debug, Clone)]
 pub struct BarlowTwins {
-    /// Weight for the off-diagonal (redundancy reduction) term (default: 0.005).
+    /// 非对角（冗余消除）项的权重（默认：0.005）。
     ///
-    /// The on-diagonal (invariance) term always has weight 1.0.
-    /// Lower lambda means less penalty on redundant features.
+    /// 对角（不变性）项的权重始终为 1.0。
+    /// lambda 越小，对冗余特征的惩罚越轻。
     pub lambda_bt: f64,
 }
 
@@ -225,38 +222,38 @@ impl Default for BarlowTwins {
     }
 }
 
-/// Decomposed Barlow Twins loss components.
+/// 分解后的 Barlow Twins 损失各分量。
 #[derive(Debug, Clone)]
 pub struct BarlowTwinsLoss<B: Backend> {
-    /// On-diagonal loss: `sum((1 - diag(C))^2)`. Shape: `[1]`
+    /// 对角损失：`sum((1 - diag(C))^2)`。形状：`[1]`
     pub on_diagonal: Tensor<B, 1>,
-    /// Off-diagonal loss: `sum(off_diag(C)^2)`. Shape: `[1]`
+    /// 非对角损失：`sum(off_diag(C)^2)`。形状：`[1]`
     pub off_diagonal: Tensor<B, 1>,
 }
 
 impl<B: Backend> BarlowTwinsLoss<B> {
-    /// Total loss: on_diagonal + lambda * off_diagonal.
+    /// 总损失：on_diagonal + lambda * off_diagonal。
     pub fn total(&self) -> Tensor<B, 1> {
         self.on_diagonal.clone() + self.off_diagonal.clone()
     }
 }
 
 impl BarlowTwins {
-    /// Create a new Barlow Twins regularizer with the given lambda.
+    /// 使用给定的 lambda 创建新的 Barlow Twins 正则化器。
     pub fn new(lambda_bt: f64) -> Self {
         Self { lambda_bt }
     }
 
-    /// Compute the decomposed Barlow Twins loss.
+    /// 计算分解后的 Barlow Twins 损失。
     ///
-    /// 1. Standardize each branch (zero mean, unit std per dimension)
-    /// 2. Compute the cross-correlation matrix C = (1/N) * Z_a^T * Z_b
-    /// 3. On-diagonal: penalize deviation from 1 (invariance)
-    /// 4. Off-diagonal: penalize non-zero elements (redundancy reduction)
+    /// 1. 对每个分支做标准化（逐维度零均值、单位标准差）
+    /// 2. 计算互相关矩阵 C = (1/N) * Z_a^T * Z_b
+    /// 3. 对角：惩罚偏离 1 的程度（不变性）
+    /// 4. 非对角：惩罚非零元素（冗余消除）
     ///
-    /// # Arguments
-    /// * `z_a` - Representations from branch A. Shape: `[batch, embed_dim]`
-    /// * `z_b` - Representations from branch B. Shape: `[batch, embed_dim]`
+    /// # 参数
+    /// * `z_a` - 分支 A 的表示。形状：`[batch, embed_dim]`
+    /// * `z_b` - 分支 B 的表示。形状：`[batch, embed_dim]`
     pub fn compute<B: Backend>(
         &self,
         z_a: &Tensor<B, 2>,
@@ -266,21 +263,21 @@ impl BarlowTwins {
         let n = batch as f64;
         let eps = 1e-5;
 
-        // Standardize each branch: z_norm = (z - mean) / std
+        // 标准化每个分支：z_norm = (z - mean) / std
         let z_a_norm = standardize::<B>(z_a, n, eps);
         let z_b_norm = standardize::<B>(z_b, n, eps);
 
-        // Cross-correlation matrix: C = (1/N) * Z_a^T * Z_b
-        // Shape: [embed_dim, embed_dim]
+        // 互相关矩阵：C = (1/N) * Z_a^T * Z_b
+        // 形状：[embed_dim, embed_dim]
         let cross_corr = z_a_norm.transpose().matmul(z_b_norm) / n;
 
-        // On-diagonal: sum of (1 - C_ii)^2
+        // 对角：Σ (1 - C_ii)^2
         let diag_mask = Tensor::<B, 2>::eye(embed_dim, &cross_corr.device());
         let diag_values = cross_corr.clone() * diag_mask.clone();
         let on_diag_diff = diag_values - diag_mask;
         let on_diag_loss = (on_diag_diff.clone() * on_diag_diff).sum().reshape([1]);
 
-        // Off-diagonal: sum of C_ij^2 for i != j
+        // 非对角：i != j 时 C_ij^2 之和
         let off_diag_mask = Tensor::<B, 2>::eye(embed_dim, &cross_corr.device()).neg() + 1.0;
         let off_diag = cross_corr * off_diag_mask;
         let off_diag_loss = ((off_diag.clone() * off_diag).sum() * self.lambda_bt).reshape([1]);
@@ -292,7 +289,7 @@ impl BarlowTwins {
     }
 }
 
-/// Standardize a batch of representations to zero mean, unit std per dimension.
+/// 将一批表示标准化为逐维度零均值、单位标准差。
 fn standardize<B: Backend>(z: &Tensor<B, 2>, n: f64, eps: f64) -> Tensor<B, 2> {
     let mean = z.clone().mean_dim(0); // [1, embed_dim]
     let centered = z.clone() - mean;
@@ -330,11 +327,11 @@ mod tests {
     #[test]
     fn test_collapsed_representations_high_variance_loss() {
         let vicreg = VICReg::default();
-        // All-zeros = fully collapsed
+        // 全零 = 完全坍缩
         let z: Tensor<TestBackend, 2> = Tensor::zeros([32, 64], &device());
         let loss = vicreg.compute(&z, &z);
         let var_val: f32 = loss.variance.into_scalar().elem();
-        // Variance term should be high for collapsed representations
+        // 对坍缩表示，方差项应当很高
         assert!(
             var_val > 10.0,
             "expected high variance loss for collapse, got {var_val}"
@@ -344,7 +341,7 @@ mod tests {
     #[test]
     fn test_identical_pairs_zero_invariance() {
         let vicreg = VICReg::default();
-        // Random non-collapsed representations
+        // 随机的未坍缩表示
         let z: Tensor<TestBackend, 2> = Tensor::random(
             [32, 64],
             burn::tensor::Distribution::Normal(0.0, 1.0),
@@ -364,7 +361,7 @@ mod tests {
             gamma: 1.0,
             ..VICReg::default()
         };
-        // Representations with std dev > 1.0 per dimension
+        // 各维度标准差 > 1.0 的表示
         let z: Tensor<TestBackend, 2> = Tensor::random(
             [32, 64],
             burn::tensor::Distribution::Normal(0.0, 2.0),
@@ -372,7 +369,7 @@ mod tests {
         );
         let loss = vicreg.compute(&z, &z.clone());
         let var_val: f32 = loss.variance.into_scalar().elem();
-        // With std > gamma, hinge should be near zero
+        // 当 std > gamma 时，合页项应接近零
         assert!(
             var_val < 5.0,
             "expected low variance loss for diverse representations, got {var_val}"
@@ -414,7 +411,7 @@ mod tests {
         assert!(val.is_finite(), "loss should be finite, got {val}");
     }
 
-    // --- Barlow Twins tests ---
+    // --- Barlow Twins 测试 ---
 
     #[test]
     fn test_barlow_twins_default_params() {
@@ -424,7 +421,7 @@ mod tests {
 
     #[test]
     fn test_barlow_twins_identical_inputs_low_on_diagonal_loss() {
-        // Identical inputs → cross-correlation diagonal ≈ 1 → on_diagonal loss ≈ 0
+        // 相同输入 → 互相关矩阵对角 ≈ 1 → 对角损失 ≈ 0
         let bt = BarlowTwins::default();
         let z: Tensor<TestBackend, 2> = Tensor::random(
             [64, 32],
