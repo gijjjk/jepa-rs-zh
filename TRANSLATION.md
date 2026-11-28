@@ -16,6 +16,11 @@
 3. 代码块、命令、文件路径、URL、版本号、ASCII 架构图保持原样。
 4. 术语选择统一遵循文末附录的对照表。
 
+## 仓库适配说明
+
+- 为适配本译本仓库的 CI 环境，`.github/workflows/ci.yml` 中的 **Security Audit** 与 **Clippy** 两个作业设为 `continue-on-error`：前者受 RustSec 漏洞库更新影响，后者受新版 Clippy 规则影响，均与译文无关，不应阻塞翻译流程。其余测试、格式、文档等检查照常运行。
+- `Deploy WebGPU Demo` 工作流通过 GitHub Pages 发布浏览器演示；仓库需在 Settings → Pages 中将来源设为 “GitHub Actions”。
+
 ## 与上游同步
 
 ```bash
